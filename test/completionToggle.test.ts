@@ -62,11 +62,19 @@ test("selecting a model resumes completions even when paused", () => {
   assert.equal(resumeOnModelSelection(""), false);
   assert.equal(resumeOnModelSelection("   "), false);
 });
+
 test("README declares the pause is per-window and promises no cross-window sync", () => {
   // #252: globalState has no cross-window change event, so the docs must not
   // promise that pausing in one window stops completions in other windows.
+  // Scope both assertions to the pause paragraph so unrelated README text
+  // cannot satisfy the positive claim while the negative one regresses.
   const readme = readFileSync(resolve(__dirname, "../../README.md"), "utf8");
-  assert.doesNotMatch(readme, /other open windows stop/i);
-  assert.match(readme, /per-window/i);
-  assert.match(readme, /does not push `globalState` changes to other open windows/i);
+  const pauseParagraph = readme.split(/\r?\n\r?\n/).find((p) => /to pause completions/i.test(p));
+  assert.ok(pauseParagraph, "README must document the inline-completions pause");
+  assert.doesNotMatch(
+    pauseParagraph,
+    /(all|every|any|other|multiple)\s+(open\s+)?windows?\s+(stop|silence|pause|block)|across\s+(your\s+)?windows/i,
+  );
+  assert.match(pauseParagraph, /per-window/i);
+  assert.match(pauseParagraph, /(not|never)[^.]{0,120}(push|propagat|sync|share)[^.]{0,60}window/i);
 });
