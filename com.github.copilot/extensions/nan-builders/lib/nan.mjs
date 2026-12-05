@@ -160,7 +160,7 @@ async function requestJson(cfg, path, options = {}) {
   } catch (error) {
     throw new NanError("network", "NaN API request failed: " + redactSecret(error?.message, cfg.apiKey));
   }
-  const text = await readBounded(response, cfg);
+  const text = await readBounded(response);
   if (!response.ok) {
     throw httpErrorKind(response.status, text);
   }
@@ -171,7 +171,7 @@ async function requestJson(cfg, path, options = {}) {
   }
 }
 
-async function readBounded(response, cfg) {
+async function readBounded(response) {
   if (!response.body) {
     return response.text();
   }
