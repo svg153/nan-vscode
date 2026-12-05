@@ -92,8 +92,9 @@ export interface CompletionUsageRecorder {
  * Build the request body for one completion, or `undefined` when the feature
  * cannot run (no model configured, or nothing typed yet before the cursor).
  * The cursor offset is clamped to the document bounds, the prompt is clamped to
- * the last {@link MAX_PROMPT_CHARS} characters before the cursor, and the
- * suffix to the next {@link MAX_SUFFIX_CHARS} characters after it; only
+ * the last {@link MAX_PROMPT_CHARS} (or `promptChars`) characters before the
+ * cursor, and the suffix to the next {@link MAX_SUFFIX_CHARS} (or `suffixChars`,
+ * where `0` disables `suffix`) characters after it; only
  * documented API fields are produced.
  */
 export function buildCompletionRequest(options: {
@@ -104,6 +105,10 @@ export function buildCompletionRequest(options: {
   supportsSuffix?: boolean;
   /** Resolved `nanBuilders.completionMaxTokens`; defaults to {@link MAX_COMPLETION_TOKENS}. */
   maxTokens?: number;
+  /** Resolved `nanBuilders.completionPromptChars`; defaults to {@link MAX_PROMPT_CHARS}. */
+  promptChars?: number;
+  /** Resolved `nanBuilders.completionSuffixChars`; `0` omits `suffix`. */
+  suffixChars?: number;
 }): CompletionRequest | undefined {
   const model = options.model.trim();
   if (!model) {
@@ -111,12 +116,14 @@ export function buildCompletionRequest(options: {
   }
   const text = options.documentText;
   const offset = Math.max(0, Math.min(options.cursorOffset, text.length));
-  const prompt = text.slice(Math.max(0, offset - MAX_PROMPT_CHARS), offset);
+  const promptChars = options.promptChars ?? MAX_PROMPT_CHARS;
+  const suffixChars = options.suffixChars ?? MAX_SUFFIX_CHARS;
+  const prompt = text.slice(Math.max(0, offset - promptChars), offset);
   if (!prompt.trim()) {
     return undefined;
   }
   const suffix =
-    options.supportsSuffix === false ? "" : text.slice(offset, Math.min(text.length, offset + MAX_SUFFIX_CHARS));
+    options.supportsSuffix === false ? "" : text.slice(offset, Math.min(text.length, offset + suffixChars));
   return {
     model,
     prompt,

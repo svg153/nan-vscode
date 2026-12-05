@@ -96,6 +96,46 @@ test("buildCompletionRequest uses a resolved token budget override", () => {
   assert.equal(request?.max_tokens, 128);
 });
 
+test("buildCompletionRequest limits the prompt to a resolved character budget", () => {
+  const documentText = "a".repeat(MAX_PROMPT_CHARS) + "TAIL_MARKER";
+  const request = buildCompletionRequest({
+    model: "glm5.3-flash",
+    documentText,
+    cursorOffset: documentText.length,
+    promptChars: 1000,
+  });
+  assert.ok(request);
+  assert.equal(request.prompt.length, 1000);
+  assert.equal(request.prompt, documentText.slice(documentText.length - 1000));
+});
+
+test("buildCompletionRequest omits the suffix when its budget is zero", () => {
+  const before = "const value = ";
+  const after = "compute(y);";
+  const request = buildCompletionRequest({
+    model: "glm5.3-flash",
+    documentText: before + after,
+    cursorOffset: before.length,
+    suffixChars: 0,
+  });
+  assert.ok(request);
+  assert.equal("suffix" in request, false);
+});
+
+test("buildCompletionRequest limits the suffix to a resolved character budget", () => {
+  const before = "const value = ";
+  const after = "compute(" + "y".repeat(MAX_SUFFIX_CHARS * 2);
+  const request = buildCompletionRequest({
+    model: "glm5.3-flash",
+    documentText: before + after,
+    cursorOffset: before.length,
+    suffixChars: 200,
+  });
+  assert.ok(request);
+  assert.equal(request.suffix, after.slice(0, 200));
+  assert.equal(request.suffix?.length, 200);
+});
+
 test("buildCompletionRequest sends a bounded suffix after a mid-document cursor", () => {
   const before = "const value = ";
   const after = "compute(" + "y".repeat(MAX_SUFFIX_CHARS * 2);

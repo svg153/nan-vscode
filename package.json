@@ -206,7 +206,7 @@
         "nanBuilders.completionModel": {
           "type": "string",
           "default": "",
-          "description": "Model ID for opt-in inline (ghost-text) completions. Empty disables the feature and no completion request is sent. Requests use POST /completions with the last 4,000 characters before the cursor, are aborted when you keep typing, and never show stale text."
+          "description": "Model ID for opt-in inline (ghost-text) completions. Empty disables the feature and no completion request is sent. Requests use POST /completions with up to nanBuilders.completionPromptChars characters before the cursor, are aborted when you keep typing, and never show stale text."
                 },
                 "nanBuilders.completionMaxTokens": {
                   "type": "integer",
@@ -214,6 +214,20 @@
                   "minimum": 16,
                   "maximum": 512,
                   "markdownDescription": "Maximum completion tokens requested for each inline (ghost-text) suggestion. Higher values allow longer multi-line suggestions but cost more and take longer to arrive; lower values keep suggestions short and cheap. Values outside 16-512 or non-integer values fall back to 64. Read on every trigger, so edits take effect without reloading the window."
+                },
+                "nanBuilders.completionPromptChars": {
+                  "type": "integer",
+                  "default": 4000,
+                  "minimum": 1,
+                  "maximum": 65536,
+                  "markdownDescription": "How many characters before the cursor are sent with each inline (ghost-text) request as `prompt`. Lower values send less context and bill fewer prompt tokens but reduce suggestion quality in large files. Values outside 1-65536 or non-integer values fall back to 4000. Read on every trigger, so edits take effect without reloading the window."
+                },
+                "nanBuilders.completionSuffixChars": {
+                  "type": "integer",
+                  "default": 1000,
+                  "minimum": 0,
+                  "maximum": 65536,
+                  "markdownDescription": "How many characters after the cursor are sent with each inline (ghost-text) request as `suffix` for fill-in-the-middle models. `0` disables sending `suffix` entirely. Values outside 0-65536 or non-integer values fall back to 1000. Read on every trigger, so edits take effect without reloading the window."
                 },
                 "nanBuilders.completionDebounceMs": {
                   "type": "integer",
