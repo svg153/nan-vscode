@@ -12,10 +12,9 @@
    - Semantic commits: enabled, type `chore`, scope `deps`
    - Status: Active, dashboard updated after triage
 
-2. **Dependabot** (`.github/dependabot.yml`):
-   - Ecosystem: `github-actions`
-   - Schedule: weekly
-   - Status: Active (no open PRs currently)
+2. **Dependabot**: NOT configured (no `.github/dependabot.yml` in the repository).
+   Renovate is the only dependency automation tool in this repo. If Dependabot is
+   added later, create `.github/dependabot.yml` and update this document.
 
 **Dashboard State (issue #6):**
 
