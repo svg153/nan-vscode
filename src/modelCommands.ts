@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import { buildAvailableModelPickItems } from "./availableModelPicker";
 import { buildCompletionModelPickItems, completionModelFromPick } from "./completionModelPicker";
+import { resumeOnModelSelection } from "./completionToggle";
 import { diagnostic } from "./diagnostics";
 import { getKnownModel, resolveReasoningEffort } from "./modelCatalog";
 import {
@@ -101,7 +102,10 @@ export async function setModelReasoningEffort(provider: NanChatModelProvider): P
  * `nanBuilders.completionModel` to turn the feature off. The existing setting
  * listener registers or disposes the inline provider.
  */
-export async function setCompletionModel(provider: NanChatModelProvider): Promise<void> {
+export async function setCompletionModel(
+  provider: NanChatModelProvider,
+  onModelSelected?: () => void,
+): Promise<void> {
   const cancellation = new vscode.CancellationTokenSource();
   // A failure recorded by an earlier command must not veto a warm cache, so
   // only a failure produced by this discovery call blocks the picker.
@@ -133,8 +137,16 @@ export async function setCompletionModel(provider: NanChatModelProvider): Promis
     return;
   }
   if (next === current) {
+    if (resumeOnModelSelection(next)) {
+      onModelSelected?.();
+    }
     vscode.window.showInformationMessage(completionUnchangedMessage(next));
     return;
+  }
+  if (resumeOnModelSelection(next)) {
+    // Clear the pause before the settings write so the config listener reads
+    // the cleared flag and registers the provider (#235).
+    onModelSelected?.();
   }
   await configuration.update("completionModel", next, vscode.ConfigurationTarget.Global);
   vscode.window.showInformationMessage(completionChangedMessage(next));

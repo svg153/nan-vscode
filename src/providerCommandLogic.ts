@@ -14,6 +14,7 @@ export type ProviderAction =
   | "validate"
   | "clear"
   | "completionModel"
+  | "toggleCompletions"
   | "profiles"
   | "assign"
   | "unassign"
@@ -42,6 +43,8 @@ export interface ProviderMenuState {
   assignmentCount: number;
   /** Configured inline completion model ("" when off). */
   completionModel: string;
+  /** Whether inline completions are currently paused (#253). */
+  inlinePaused: boolean;
 }
 
 /** Builds the Manage Provider menu rows, including conditional rows. */
@@ -73,6 +76,17 @@ export function buildProviderMenu(state: ProviderMenuState): ProviderMenuItem[] 
       label: "$(edit) Set inline completion model",
       description: state.completionModel ? `Current: ${state.completionModel}` : "Off",
       action: "completionModel",
+    },
+    {
+      label: state.inlinePaused
+        ? "$(play) Resume inline completions"
+        : "$(pause) Pause inline completions",
+      description: state.completionModel
+        ? state.inlinePaused
+          ? "Paused; the model is kept"
+          : "Keeps the model for a quick resume"
+        : "Off",
+      action: "toggleCompletions",
     },
     { label: "Profiles", separator: true },
     {

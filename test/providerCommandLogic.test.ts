@@ -21,6 +21,7 @@ function stateWith(overrides: Partial<ProviderMenuState>): ProviderMenuState {
     activeProfile: undefined,
     assignmentCount: 0,
     completionModel: "",
+    inlinePaused: false,
     ...overrides,
   };
 }
@@ -33,7 +34,10 @@ test("credentialScope names the active profile or the shared key", () => {
 test("buildProviderMenu always offers the core actions and links", () => {
   const items = buildProviderMenu(stateWith({}));
   const actions = items.filter((item) => item.action).map((item) => item.action);
-  assert.deepEqual(actions, ["set", "validate", "clear", "completionModel", "profiles", "assign", "dashboard", "docs"]);
+  assert.deepEqual(
+    actions,
+    ["set", "validate", "clear", "completionModel", "toggleCompletions", "profiles", "assign", "dashboard", "docs"],
+  );
 });
 
 test("buildProviderMenu hides the clear row when no key exists", () => {
@@ -63,6 +67,23 @@ test("buildProviderMenu describes state-dependent rows", () => {
     items.find((item) => item.action === "assign")?.description,
     "Route one model with a profile::model entry",
   );
+});
+
+test("buildProviderMenu offers the pause toggle with state-dependent labels (#253)", () => {
+  const toggleRow = (state: ProviderMenuState) =>
+    buildProviderMenu(state).find((item) => item.action === "toggleCompletions");
+
+  const unpaused = toggleRow(stateWith({ completionModel: "nan-3.5" }));
+  assert.equal(unpaused?.label, "$(pause) Pause inline completions");
+  assert.equal(unpaused?.description, "Keeps the model for a quick resume");
+
+  const paused = toggleRow(stateWith({ completionModel: "nan-3.5", inlinePaused: true }));
+  assert.equal(paused?.label, "$(play) Resume inline completions");
+  assert.equal(paused?.description, "Paused; the model is kept");
+
+  const noModel = toggleRow(stateWith({}));
+  assert.equal(noModel?.label, "$(pause) Pause inline completions");
+  assert.equal(noModel?.description, "Off");
 });
 
 test("buildProviderMenu marks sections with separator rows", () => {
