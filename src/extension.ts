@@ -315,6 +315,8 @@ export function activate(context: vscode.ExtensionContext): {
     provider,
     inlineRegistrationCleanup,
     vscode.window.onDidChangeActiveTextEditor(() => completionStatus.refresh()),
+    vscode.workspace.onDidOpenTextDocument(() => completionStatus.refresh()),
+    vscode.workspace.onDidRenameFiles(() => completionStatus.refresh()),
     vscode.lm.registerLanguageModelChatProvider(PROVIDER_VENDOR, provider),
     vscode.commands.registerCommand("nanBuilders.manage", () => manageProvider(context, provider, refreshAccountUsage)),
     vscode.commands.registerCommand("nanBuilders.refreshModels", async () => {

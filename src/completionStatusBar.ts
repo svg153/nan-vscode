@@ -28,6 +28,12 @@ export class CompletionStatusBar implements vscode.Disposable {
       this.item.hide();
       return;
     }
+    // The inline provider is registered only for the `file` scheme; untitled,
+    // diff, and output documents never receive completions, so the item hides.
+    if (editor.document.uri.scheme !== "file") {
+      this.item.hide();
+      return;
+    }
     const model = configuration.get<string>("completionModel", "").trim();
     const status = deriveCompletionStatus({
       model,
