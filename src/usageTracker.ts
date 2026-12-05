@@ -3,7 +3,7 @@ import { accountHeadline, type AccountUsageService } from "./accountUsage";
 import { diagnostic } from "./diagnostics";
 import type { OpenAIUsage } from "./openai/types";
 import { quotaSummaryItems, type QuotaSummaryItem } from "./quotaCatalog";
-import { addUsage, formatHistory, normalizeHistory, type DailyUsage } from "./usageHistory";
+import { addUsage, formatHistory, hasClearableUsageState, normalizeHistory, type DailyUsage } from "./usageHistory";
 import { buildTooltipMarkdown, lowCreditsActive, statusBarText } from "./usagePresentation";
 import { normalizeProfileIds } from "./profiles";
 import { activeProfileName, statusBarProfileLabel } from "./profilePicker";
@@ -47,9 +47,16 @@ export class UsageTracker implements vscode.Disposable {
     await this.persist();
   }
 
-  /** True when there is locally stored daily usage history worth clearing (#208). */
+  /** True when there is locally stored usage worth clearing (#208, #234). */
   hasHistory(): boolean {
-    return this.history.length > 0;
+    return hasClearableUsageState({
+      historyRows: this.history.length,
+      modelUsageEntries: this.modelUsage.size,
+      requests: this.requests,
+      promptTokens: this.promptTokens,
+      completionTokens: this.completionTokens,
+      lastModel: this.lastModel,
+    });
   }
 
   async clearHistory(): Promise<boolean> {

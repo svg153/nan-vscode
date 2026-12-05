@@ -86,3 +86,29 @@ function addCount(current: number, added: number): number {
 function utcDate(): string {
   return new Date().toISOString().slice(0, 10);
 }
+
+export interface ClearableUsageState {
+  historyRows: number;
+  modelUsageEntries: number;
+  requests: number;
+  promptTokens: number;
+  completionTokens: number;
+  lastModel: string | undefined;
+}
+
+/**
+ * True when clearing usage would reset state worth clearing (#234):
+ * clearHistory() wipes daily rows AND the session counters / last model,
+ * so hasHistory() must not report "nothing to clear" while any of those
+ * still exist.
+ */
+export function hasClearableUsageState(state: ClearableUsageState): boolean {
+  return (
+    state.historyRows > 0 ||
+    state.modelUsageEntries > 0 ||
+    state.requests > 0 ||
+    state.promptTokens > 0 ||
+    state.completionTokens > 0 ||
+    state.lastModel !== undefined
+  );
+}

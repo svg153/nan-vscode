@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { addUsage, formatHistory, normalizeHistory, type DailyUsage } from "../src/usageHistory";
+import { addUsage, formatHistory, hasClearableUsageState, normalizeHistory, type DailyUsage } from "../src/usageHistory";
 
 const today = "2026-09-24";
 
@@ -63,4 +63,22 @@ test("shows inline completion usage alongside chat usage for the same day", () =
       `qwen3.8-flash · 1 request(s) · prompt ${(4_000).toLocaleString()} + completion 64`,
     ),
   );
+});
+
+test("hasClearableUsageState reports state clearHistory would reset (#234)", () => {
+  const empty = {
+    historyRows: 0,
+    modelUsageEntries: 0,
+    requests: 0,
+    promptTokens: 0,
+    completionTokens: 0,
+    lastModel: undefined,
+  };
+  assert.equal(hasClearableUsageState(empty), false);
+  assert.equal(hasClearableUsageState({ ...empty, historyRows: 1 }), true);
+  assert.equal(hasClearableUsageState({ ...empty, modelUsageEntries: 1 }), true);
+  assert.equal(hasClearableUsageState({ ...empty, requests: 1 }), true);
+  assert.equal(hasClearableUsageState({ ...empty, promptTokens: 1 }), true);
+  assert.equal(hasClearableUsageState({ ...empty, completionTokens: 1 }), true);
+  assert.equal(hasClearableUsageState({ ...empty, lastModel: "glm5.3-flash" }), true);
 });
