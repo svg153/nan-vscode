@@ -47,6 +47,11 @@ export class UsageTracker implements vscode.Disposable {
     await this.persist();
   }
 
+  /** True when there is locally stored daily usage history worth clearing (#208). */
+  hasHistory(): boolean {
+    return this.history.length > 0;
+  }
+
   async clearHistory(): Promise<boolean> {
     this.history = [];
     this.modelUsage.clear();
