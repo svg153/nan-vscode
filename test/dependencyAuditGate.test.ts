@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
@@ -45,4 +45,13 @@ test("audit gate passes a clean report", () => {
   const run = runWithFixture(auditFixture({ critical: 0, high: 0, moderate: 0, low: 0 }));
   assert.equal(run.status, 0, run.stderr);
   assert.match(run.stdout, /0 advisories/);
+});
+
+test("fixture runs do not overwrite the canonical audit artifact", () => {
+  const reportPath = join(projectRoot, "dependency-audit", "audit.json");
+  const before = existsSync(reportPath) ? readFileSync(reportPath, "utf8") : null;
+  const run = runWithFixture(auditFixture({ critical: 1, high: 0, moderate: 0, low: 0 }));
+  assert.equal(run.status, 1, run.stderr);
+  const after = existsSync(reportPath) ? readFileSync(reportPath, "utf8") : null;
+  assert.equal(after, before);
 });

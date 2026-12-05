@@ -56,7 +56,8 @@ function loadAudit(fixturePath) {
 }
 
 function main() {
-  const audit = loadAudit(process.argv[2]);
+  const fixturePath = process.argv[2];
+  const audit = loadAudit(fixturePath);
   if (!audit) return;
   const verdict = evaluateAudit(audit);
   if (!verdict.ok && verdict.reason === "invalid") {
@@ -64,13 +65,16 @@ function main() {
     process.exitCode = 1;
     return;
   }
-  mkdirSync(reportDirectory, { recursive: true });
-  writeFileSync(path.join(reportDirectory, "audit.json"), `${JSON.stringify(audit, null, 2)}\n`, "utf8");
-  writeFileSync(path.join(reportDirectory, "summary.md"), buildSummary(audit), "utf8");
+  if (!fixturePath) {
+    // Fixture runs are test-only: never overwrite the canonical CI artifact.
+    mkdirSync(reportDirectory, { recursive: true });
+    writeFileSync(path.join(reportDirectory, "audit.json"), `${JSON.stringify(audit, null, 2)}\n`, "utf8");
+    writeFileSync(path.join(reportDirectory, "summary.md"), buildSummary(audit), "utf8");
+  }
   const { total = 0, critical = 0, high = 0, moderate = 0, low = 0, info = 0 } = verdict.counts;
   const reportLine =
-    `Dependency audit report written: ${total} advisories ` +
-    `(critical ${critical}, high ${high}, moderate ${moderate}, low ${low}, info ${info}).`;
+    `${fixturePath ? "Dependency audit fixture evaluated" : "Dependency audit report written"}: ` +
+    `${total} advisories (critical ${critical}, high ${high}, moderate ${moderate}, low ${low}, info ${info}).`;
   if (!verdict.ok) {
     console.log(reportLine);
     console.error(
