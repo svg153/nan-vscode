@@ -206,6 +206,7 @@
         "nanBuilders.completionModel": {
           "type": "string",
           "default": "",
+          "scope": "machine",
           "description": "Model ID for opt-in inline (ghost-text) completions. Empty disables the feature and no completion request is sent. Requests use POST /completions with up to nanBuilders.completionPromptChars characters before the cursor, are aborted when you keep typing, and never show stale text."
                 },
                 "nanBuilders.completionMaxTokens": {
