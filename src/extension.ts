@@ -4,6 +4,13 @@ import { configureDiagnosticFile, diagnostic } from "./diagnostics";
 import { HttpEndpointConsentDeniedError, HttpEndpointGuard } from "./httpEndpointGuard";
 import { NanInlineCompletionProvider } from "./inlineCompletionProvider";
 import { buildCompletionModelPickItems, completionModelFromPick } from "./completionModelPicker";
+import {
+  COMPLETION_PAUSED_KEY,
+  SET_COMPLETION_MODEL_COMMAND,
+  decideInlineCompletionToggle,
+  resolveInlineRegistration,
+  resumeOnModelSelection,
+} from "./completionToggle";
 import { buildAvailableModelPickItems, type AvailableModelOption } from "./availableModelPicker";
 import { buildProfilePickItems, profileFromPick } from "./profilePicker";
 import { NanChatModelProvider, ModelDiscoveryError } from "./provider";
@@ -217,6 +224,7 @@ export function activate(context: vscode.ExtensionContext): {
     endpointGuard,
     slotQueues,
     usage,
+    () => context.globalState.get<boolean>(COMPLETION_PAUSED_KEY, false) === true,
   );
   const registerInlineCompletions = (selector: vscode.DocumentSelector): vscode.Disposable => {
     inlineRegistrationSelector = selector;
@@ -225,13 +233,25 @@ export function activate(context: vscode.ExtensionContext): {
   let inlineRegistration: vscode.Disposable | undefined;
   const syncInlineCompletions = (): void => {
     const model = vscode.workspace.getConfiguration("nanBuilders").get<string>("completionModel", "").trim();
-    if (model && !inlineRegistration) {
-      inlineRegistration = registerInlineCompletions([{ scheme: "file" }]);
-    } else if (!model && inlineRegistration) {
+    const paused = context.globalState.get<boolean>(COMPLETION_PAUSED_KEY, false) === true;
+    if (resolveInlineRegistration(model, paused) === "register") {
+      if (!inlineRegistration) {
+        inlineRegistration = registerInlineCompletions([{ scheme: "file" }]);
+      }
+    } else if (inlineRegistration) {
       inlineRegistration.dispose();
       inlineRegistration = undefined;
       inlineRegistrationSelector = undefined;
     }
+  };
+  /**
+   * Choosing a completion model is intent to have completions on, so clear a
+   * stale paused flag and resync before the success message claims completions
+   * are running.
+   */
+  const resumeInlineCompletions = (): void => {
+    void context.globalState.update(COMPLETION_PAUSED_KEY, false);
+    syncInlineCompletions();
   };
   const inlineRegistrationCleanup: vscode.Disposable = {
     dispose: () => {
@@ -312,7 +332,11 @@ export function activate(context: vscode.ExtensionContext): {
     provider,
     inlineRegistrationCleanup,
     vscode.lm.registerLanguageModelChatProvider(PROVIDER_VENDOR, provider),
-    vscode.commands.registerCommand("nanBuilders.manage", () => manageProvider(context, provider, refreshAccountUsage)),
+    vscode.commands.registerCommand("nanBuilders.manage", () =>
+      manageProvider(context, provider, refreshAccountUsage, () =>
+        toggleInlineCompletions(context.globalState, syncInlineCompletions), resumeInlineCompletions,
+      ),
+    ),
     vscode.commands.registerCommand("nanBuilders.refreshModels", async () => {
       provider.refresh();
       vscode.window.showInformationMessage("NaN Builders model list refreshed.");
@@ -324,7 +348,12 @@ export function activate(context: vscode.ExtensionContext): {
     ),
     vscode.commands.registerCommand("nanBuilders.copyDiagnostics", () => copyDiagnostics(context, provider)),
     vscode.commands.registerCommand("nanBuilders.setReasoningEffort", () => setModelReasoningEffort(provider)),
-    vscode.commands.registerCommand("nanBuilders.setCompletionModel", () => setCompletionModel(provider)),
+    vscode.commands.registerCommand("nanBuilders.setCompletionModel", () =>
+      setCompletionModel(provider, resumeInlineCompletions),
+    ),
+    vscode.commands.registerCommand("nanBuilders.toggleInlineCompletions", () =>
+      toggleInlineCompletions(context.globalState, syncInlineCompletions),
+    ),
     vscode.commands.registerCommand("nanBuilders.switchProfile", () =>
       switchActiveProfile(provider, () => refreshAccountUsage({ force: true })),
     ),
@@ -364,7 +393,9 @@ export function activate(context: vscode.ExtensionContext): {
         }
         if (icon === "gear") {
           picker.hide();
-          await manageProvider(context, provider, refreshAccountUsage);
+          await manageProvider(context, provider, refreshAccountUsage, () =>
+            toggleInlineCompletions(context.globalState, syncInlineCompletions), resumeInlineCompletions,
+          );
           return;
         }
         if (icon === "globe") {
@@ -568,7 +599,11 @@ async function setModelReasoningEffort(provider: NanChatModelProvider): Promise<
  * `nanBuilders.completionModel` to turn the feature off. The existing setting
  * listener registers or disposes the inline provider.
  */
-async function setCompletionModel(provider: NanChatModelProvider): Promise<void> {
+async function setCompletionModel(
+  provider: NanChatModelProvider,
+  /** Clears a stale pause and resyncs when a non-empty model is selected. */
+  onModelSelected?: () => void,
+): Promise<void> {
   const cancellation = new vscode.CancellationTokenSource();
   // A failure recorded by an earlier command must not veto a warm cache, so
   // only a failure produced by this discovery call blocks the picker.
@@ -602,12 +637,20 @@ async function setCompletionModel(provider: NanChatModelProvider): Promise<void>
     return;
   }
   if (next === current) {
+    if (resumeOnModelSelection(next)) {
+      onModelSelected?.();
+    }
     vscode.window.showInformationMessage(
       next
         ? `NaN Builders: inline completions already use ${next}.`
         : "NaN Builders: inline completions are already disabled.",
     );
     return;
+  }
+  if (resumeOnModelSelection(next)) {
+    // Clear the pause before the settings write so the config listener reads
+    // the cleared flag and registers the provider.
+    onModelSelected?.();
   }
   await configuration.update("completionModel", next, vscode.ConfigurationTarget.Global);
   vscode.window.showInformationMessage(
@@ -620,6 +663,31 @@ async function setCompletionModel(provider: NanChatModelProvider): Promise<void>
 /** Configured inline completion model, or "" when the feature is off. */
 function currentCompletionModel(): string {
   return vscode.workspace.getConfiguration("nanBuilders").get<string>("completionModel", "").trim();
+}
+
+/**
+ * "Toggle Inline Completions" (#212): pauses or resumes ghost-text completions
+ * without clearing `nanBuilders.completionModel`, so resuming never reopens the
+ * model picker. The paused flag lives in `globalState` and survives window
+ * reloads; `syncInlineCompletions` registers or disposes the provider, so a
+ * paused extension sends no completion requests.
+ */
+async function toggleInlineCompletions(
+  globalState: vscode.Memento,
+  syncInlineCompletions: () => void,
+): Promise<void> {
+  const paused = globalState.get<boolean>(COMPLETION_PAUSED_KEY, false) === true;
+  const decision = decideInlineCompletionToggle(paused, currentCompletionModel());
+  if (decision.kind === "no-model") {
+    const choice = await vscode.window.showWarningMessage(decision.message, "Set Inline Completion Model");
+    if (choice === "Set Inline Completion Model") {
+      await vscode.commands.executeCommand(SET_COMPLETION_MODEL_COMMAND);
+    }
+    return;
+  }
+  await globalState.update(COMPLETION_PAUSED_KEY, decision.kind === "paused");
+  syncInlineCompletions();
+  vscode.window.showInformationMessage(decision.message);
 }
 
 /**
@@ -714,6 +782,7 @@ type ProviderAction =
   | "validate"
   | "clear"
   | "completionModel"
+  | "toggleCompletions"
   | "profiles"
   | "assign"
   | "unassign"
@@ -729,6 +798,8 @@ async function manageProvider(
   context: vscode.ExtensionContext,
   provider: NanChatModelProvider,
   onKeyChanged?: () => Promise<void>,
+  onToggleCompletions?: () => Promise<void>,
+  onCompletionModelSet?: () => void,
 ): Promise<void> {
   const settings = profileSettings();
   const activeProfile = resolveActiveProfile(settings);
@@ -737,6 +808,7 @@ async function manageProvider(
   const scope = credentialScope(activeProfile);
   const assignments = Object.keys(effortOverrides()).filter((key) => parseProfileModelAssignment(key) !== undefined);
   const completionModel = currentCompletionModel();
+  const completionPaused = context.globalState.get<boolean>(COMPLETION_PAUSED_KEY, false) === true;
 
   const items: Array<vscode.QuickPickItem & { action?: ProviderAction }> = [
     {
@@ -765,6 +837,17 @@ async function manageProvider(
       label: "$(edit) Set inline completion model",
       description: completionModel ? `Current: ${completionModel}` : "Off",
       action: "completionModel",
+    },
+    {
+      label: completionPaused
+        ? "$(play) Resume inline completions"
+        : "$(pause) Pause inline completions",
+      description: completionModel
+        ? completionPaused
+          ? "Paused; the model is kept"
+          : "Keeps the model for a quick resume"
+        : "Off",
+      action: "toggleCompletions",
     },
     { kind: vscode.QuickPickItemKind.Separator, label: "Profiles" },
     {
@@ -872,7 +955,12 @@ async function manageProvider(
       );
       return;
     case "completionModel":
-      await setCompletionModel(provider);
+      await setCompletionModel(provider, onCompletionModelSet);
+      return;
+    case "toggleCompletions":
+      if (onToggleCompletions) {
+        await onToggleCompletions();
+      }
       return;
     case "profiles":
       await manageProfiles(context, provider, onKeyChanged);
