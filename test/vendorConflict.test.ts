@@ -8,7 +8,6 @@ import {
   announceVendorConflictOnce,
   detectVendorConflict,
   formatVendorConflictDiagnosticLine,
-  formatVendorConflictMessage,
   vendorConflictDiagnosticDetails,
   vendorConflictSignature,
   type VendorConflict,

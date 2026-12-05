@@ -395,3 +395,80 @@ The only variant this decision leaves open is the opt-in `failover-on-429` of #1
 **Decision:** `src/inlineCompletion.ts` defines `MAX_SUFFIX_CHARS` at 1000, the `suffix` field on `CompletionRequest`, and `createCompletionSuffixSupport`, which returns an in-memory `CompletionSuffixSupport` with `supports` and `markUnsupported`; nothing is written to settings or `globalState`. `buildCompletionRequest` omits the suffix when support is false or the cursor sits at end of file, and `trimSuffixOverlap` drops the longest start of the suffix that a suggestion repeats at its end so restated code is not inserted twice, with a suggestion left holding nothing but that overlap discarded instead of inserted. `requestInlineCompletion` sends the suffix once and retries once through `sendCompletionOnce`, without it, only when the response is an HTTP 400 or 422 — the statuses in `SUFFIX_REJECTION_STATUSES`. If that retry fails, the original outcome is returned and the model is not blamed; `markUnsupported` runs only after the retry succeeds, so a failed request can never teach the session the wrong lesson. `src/inlineCompletionProvider.ts` creates one `suffixSupport` per provider and passes it on every request, so the memory spans documents within a session but not a reload.
 
 **Follow-up:** The flag is dropped on reload and relearned on the first 400 or 422. That is deliberate; persisting it becomes worth revisiting only if a gateway starts rejecting the field on every request.
+
+## Orden de merge coordinado (round 3)
+
+Fecha de verificación: 2026-12-05 (issue #268). `main` sigue en el estado de #207;
+ningún PR del stack está mergeado. Esta sección documenta el orden topológico de merge
+de los 8 PRs del round 3 (#256, #257, #259, #260, #261, #262, #263, #264) y los rebases
+necesarios para que el merge a `main` sea lineal y sin conflictos.
+
+### Grafos de dependencia verificados (git merge-base --is-ancestor)
+
+- `task/issue-239` es ancestor de `task/issue-248`, `task/issue-249` y `task/issue-253`
+  (bases reales de #256, #257 y #262).
+- `task/issue-248`, `task/issue-249` y `task/issue-253` son hermanos divergentes: ninguno
+  es ancestor de otro, pero sus diffs no se solapan (#256 toca `src/profileCommandLogic.ts`
+  /`src/profileCommands.ts`; #257 una línea de `src/usageCommandLogic.ts`; #262 el puerto
+  del pause toggle). En la simulación, #256 → #257 → #262 mergean limpios en ese orden.
+- `task/issue-235` es ancestor tanto de `task/issue-252` (head de #261) como de
+  `task/issue-253` (head de #262): el merge f8302d1 en #262 ya resolvió el conflicto entre
+  el port del pause toggle y el provider menu refactorizado.
+- `task/issue-252` y `task/issue-253` NO son ancestors el uno del otro (el caso citado en
+  la issue): divergen tras `task/issue-235`/`task/issue-239`.
+- `task/issue-233` es ancestor de `task/issue-251` (#260) y este de `task/issue-254` (#264):
+  cadena #260 → #264 validada.
+- `task/issue-237` es ancestor de `task/issue-239` (por tanto de toda la cadena #239) y de
+  `task/issue-255` (#263). `main` es ancestor de `task/issue-250` (#259): independiente.
+- Estado del conflicto documental #261 vs #262: el blob de `README.md` en `task/issue-252`
+  y `task/issue-253` es **idéntico** (5fcdb622) y ambas ramas ya documentan el pause como
+  **per-window**: la dependencia d10 (wording corregido en #262) está satisfecha en el tip
+  actual de la rama (commits f8302d1 y 642c9fc). La única divergencia restante en
+  `src/inlineCompletionProvider.ts` es una línea de comentario (`(#252)` en #261 vs
+  `(#252, #265)` en #262); #262 es el superset.
+
+### Orden de merge topológico propuesto
+
+Precondición: merge primero los PRs de rounds anteriores en orden de cadena
+(#223/#224/#225/#226/#227/#228/#229 → #231 → #232 → #245 → #247 para la cadena #239;
+#224 → #243 para #261; #225 → #241 para #260/#264). Después, round 3:
+
+1. **#256** (head `task/issue-248`) — sobre main tras #247. Simulación: CLEAN.
+2. **#257** (head `task/issue-249`) — CLEAN.
+3. **#262** (head `task/issue-253`, ya con el wording per-window corregido) — CLEAN.
+4. **#261** (head `task/issue-252`) — **requiere rebase sobre main después de #262**:
+   merge directo tras #262 conflica en `src/inlineCompletionProvider.ts` (ambas ramas
+   editan la misma línea de comentario desde bases distintas). Resolución del rebase:
+   el diff de README ya es idéntico (se vacía), la línea de comentario se queda con la
+   versión de #262 (`(#252, #265)`) y los ~18 tests nuevos de
+   `test/completionToggle.test.ts` reaplican limpios (el fichero en #262 es exactamente
+   la base de #261). Sin rebase, #261 mergeado ANTES de la cadena #239 también funciona
+   en simulación, pero entonces #256/#257/#262/#263 conflictan en `src/extension.ts`
+   (peor); el orden 1→4 con rebase de #261 es el recomendado.
+5. **#260** (head `task/issue-251`) — **requiere rebase sobre main después de #262**: su
+   base (`task/issue-233`) es un linaje paralelo cuyo `package.json` diverge del de la
+   cadena #239; el merge directo conflica en `package.json`. El cambio propio de #260 es
+   una línea (`"scope": "machine"` en `nanBuilders.completionModel`) que reaplica trivial.
+6. **#264** (head `task/issue-254`) — tras el rebase+merge de #260 reaplica sin más
+   (toca `package.json`, `docs/DECISIONS.md` y un test nuevo; encima de #260 rebaseado no
+   hay solape adicional).
+7. **#259** (head `task/issue-250`) — limpio sobre main en cualquier momento (solo
+   `CONTRIBUTING.md`). Simulación: CLEAN.
+8. **#263** (head `task/issue-255`) — CLEAN si mergea después de la cadena #239 (incluido
+   #262); si se intenta antes de cerrar la cadena #239 hereda el conflicto de
+   `package.json`/`src/extension.ts` del linaje. Validado: tras #262 mergea limpio.
+
+### Pasos de verificación realizados
+
+- `git merge-base --is-ancestor origin/A origin/B` para cada arista de la tabla anterior.
+- Simulación acumulativa de merges con `git merge-tree --write-tree` + `git commit-tree`
+  (equivalente no destructivo de `git merge --no-commit` por paso) en el orden
+  #256→#257→#262→#261→#260→#264→#259→#263 sobre `origin/main`: CLEAN en #256, #257, #262,
+  #259, #263; CONFLICTexpected en #261 (1 línea de `src/inlineCompletionProvider.ts`) y en
+  #260/#264 (`package.json`), resueltos ambos con los rebases documentados arriba.
+- Comparación de blobs (`git rev-parse <ref>:<path>`) para confirmar que README.md es
+  idéntico entre #261 y #262 y que la corrección d10 ya está en `task/issue-253`.
+
+**Decisión:** seguir el orden 1-8 anterior, con rebases de `task/issue-252` (tras #262) y
+`task/issue-251`/`task/issue-254` (tras la cadena #239) ANTES de mergear esos PRs. No se
+ejecutaron los rebases aquí: este documento solo fija el orden y las resoluciones.

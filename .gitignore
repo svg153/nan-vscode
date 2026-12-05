@@ -5,3 +5,4 @@ out/
 .vscode-test/
 coverage/
 dependency-audit/
+.software-factory/
