@@ -46,6 +46,7 @@ import {
   type UsageLink,
 } from "./usagePresentation";
 import { UsageTracker } from "./usageTracker";
+import { CompletionStatusBar } from "./completionStatusBar";
 import { FAILOVER_SETTING, FAILOVER_WARNING, failoverWarningPending } from "./failover";
 import {
   MANAGE_PROVIDER_ACTION,
@@ -185,6 +186,7 @@ export function activate(context: vscode.ExtensionContext): {
     };
   }, endpointGuard);
   const usage = new UsageTracker(context.globalState, account);
+  const completionStatus = new CompletionStatusBar();
   diagnostic("activate.usageTracker.created");
   // One set of slots per API key, shared by chat and inline completions so the
   // gateway's per-key concurrency limit holds across both paths.
@@ -309,8 +311,12 @@ export function activate(context: vscode.ExtensionContext): {
   warnFailoverOnce();
   context.subscriptions.push(
     usage,
+    completionStatus,
     provider,
     inlineRegistrationCleanup,
+    vscode.window.onDidChangeActiveTextEditor(() => completionStatus.refresh()),
+    vscode.workspace.onDidOpenTextDocument(() => completionStatus.refresh()),
+    vscode.workspace.onDidRenameFiles(() => completionStatus.refresh()),
     vscode.lm.registerLanguageModelChatProvider(PROVIDER_VENDOR, provider),
     vscode.commands.registerCommand("nanBuilders.manage", () => manageProvider(context, provider, refreshAccountUsage)),
     vscode.commands.registerCommand("nanBuilders.refreshModels", async () => {
@@ -387,6 +393,7 @@ export function activate(context: vscode.ExtensionContext): {
       if (event.affectsConfiguration("nanBuilders")) {
         provider.refresh();
         usage.refreshVisibility();
+        completionStatus.refresh();
       }
       if (event.affectsConfiguration("nanBuilders.completionModel")) {
         syncInlineCompletions();
