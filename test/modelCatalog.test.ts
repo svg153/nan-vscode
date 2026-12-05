@@ -333,3 +333,76 @@ test("billingDescription distinguishes larger models from the flash tier", () =>
   assert.match(billingDescription(larger), /larger model/);
   assert.match(billingDescription(larger), /uses credits faster/);
 });
+
+// ── Edge-case coverage for model discovery (issue #302) ──────────────────────
+
+test("filterDiscoveredModels returns empty array for empty input", () => {
+  assert.deepEqual(filterDiscoveredModels([], true), []);
+  assert.deepEqual(filterDiscoveredModels([], false), []);
+  assert.deepEqual(filterDiscoveredModels([], true, "auto"), []);
+});
+
+test("filterDiscoveredModels skips null and undefined entries gracefully", () => {
+  const rawModels: readonly unknown[] = [null, undefined, { id: "valid" }, undefined, null];
+  const result = filterDiscoveredModels(rawModels, true);
+  assert.equal(result.length, 1);
+  assert.equal(result[0].id, "valid");
+});
+
+test("parseDiscoveredModel rejects arrays as input", () => {
+  assert.equal(parseDiscoveredModel([]), undefined);
+  assert.equal(parseDiscoveredModel([1, 2, 3]), undefined);
+  assert.equal(parseDiscoveredModel([{ id: "nested" }]), undefined);
+});
+
+test("parseDiscoveredModel rejects non-finite and non-positive context_window", () => {
+  const parsed0 = parseDiscoveredModel({ id: "test", context_window: 0 });
+  assert.equal(parsed0?.context_window, undefined);
+  const parsedNeg = parseDiscoveredModel({ id: "test", context_window: -100 });
+  assert.equal(parsedNeg?.context_window, undefined);
+  const parsedInf = parseDiscoveredModel({ id: "test", context_window: Infinity });
+  assert.equal(parsedInf?.context_window, undefined);
+  const parsedNaN = parseDiscoveredModel({ id: "test", context_window: NaN });
+  assert.equal(parsedNaN?.context_window, undefined);
+});
+
+test("parseDiscoveredModel rejects non-finite and non-positive max_output_tokens", () => {
+  const parsed0 = parseDiscoveredModel({ id: "test", max_output_tokens: 0 });
+  assert.equal(parsed0?.max_output_tokens, undefined);
+  const parsedNeg = parseDiscoveredModel({ id: "test", max_output_tokens: -1000 });
+  assert.equal(parsedNeg?.max_output_tokens, undefined);
+  const parsedNaN = parseDiscoveredModel({ id: "test", max_output_tokens: NaN });
+  assert.equal(parsedNaN?.max_output_tokens, undefined);
+});
+
+test("parseDiscoveredModel strips non-string entries from capabilities array", () => {
+  const raw = { id: "test", capabilities: ["chat", 123, null, "vision", undefined, "tools"] };
+  const parsed = parseDiscoveredModel(raw);
+  assert.ok(parsed);
+  assert.deepEqual(parsed!.capabilities, ["chat", "vision", "tools"]);
+});
+
+test("parseDiscoveredModel ignores unknown extra fields", () => {
+  const raw = {
+    id: "test-model",
+    unknown_field: "should-be-ignored",
+    version: "1.0",
+    is_chat: true,
+  };
+  const parsed = parseDiscoveredModel(raw);
+  assert.ok(parsed);
+  assert.equal(parsed!.id, "test-model");
+  assert.equal(parsed!.is_chat, true);
+  assert.equal((parsed as unknown as Record<string, unknown>).unknown_field, undefined);
+});
+
+test("filterDiscoveredModels handles version mismatches via model_type", () => {
+  const rawModels: readonly unknown[] = [
+    { id: "model-v1", model_type: "chat", is_chat: true },
+    { id: "model-v2", model_type: "embedding" },
+    { id: "model-v3", model_type: "completion" },
+  ];
+  const result = filterDiscoveredModels(rawModels, true);
+  assert.equal(result.length, 1);
+  assert.equal(result[0].id, "model-v1");
+});
