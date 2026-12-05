@@ -1,19 +1,12 @@
 import { knownChatModelIds, toDisplayMetadata } from "./modelCatalog";
+import { UNMETERED_MODEL_IDS } from "./data/quotas";
 
 /**
  * Models NaN documents as "no counter": they do not draw credits, so no
- * percentage of the plan allowance can be computed for them.
+ * percentage of the plan allowance can be computed for them. The list lives
+ * in the data module (src/data/quotas.ts) so quota drift is a data change.
  */
-export const UNMETERED_MODELS: ReadonlySet<string> = new Set([
-  "gemma4",
-  "qwen3.6",
-  "qwen3-embedding",
-  "rerank",
-  "kokoro",
-  "whisper",
-  "flux-2-klein",
-  "qwen-image-2.1",
-]);
+export const UNMETERED_MODELS: ReadonlySet<string> = new Set(UNMETERED_MODEL_IDS);
 
 export interface QuotaSummaryItem {
   readonly label: string;

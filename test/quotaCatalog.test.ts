@@ -1,6 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { UNMETERED_MODEL_IDS } from "../src/data/quotas";
+import { isKnownNonChatModel, knownChatModelIds } from "../src/modelCatalog";
 import { creditProgress, percentOf, quotaSummaryItems, roundCredits, sumCredits, unmeteredNote } from "../src/quotaCatalog";
+
+test("every unmetered model id exists in the model catalog (data consistency)", () => {
+  const chatIds = new Set(knownChatModelIds());
+  for (const id of UNMETERED_MODEL_IDS) {
+    assert.ok(
+      chatIds.has(id) || isKnownNonChatModel(id),
+      `unmetered model "${id}" is missing from the model catalog`,
+    );
+  }
+});
 
 test("shows how each model is billed beside this extension's local-only usage", () => {
   const items = quotaSummaryItems(new Map([["glm5.3", { requests: 2, tokens: 250_000 }]]));
