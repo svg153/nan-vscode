@@ -47,7 +47,22 @@ export class UsageTracker implements vscode.Disposable {
     await this.persist();
   }
 
+  /** True when there is locally stored daily usage history worth clearing (#208). */
+  hasHistory(): boolean {
+    return this.history.length > 0;
+  }
+
   async clearHistory(): Promise<boolean> {
+    // Snapshot so a failed persist can roll the in-memory state back; otherwise
+    // storage keeps the old rows while hasHistory() reports "nothing to clear".
+    const snapshot = {
+      history: this.history,
+      modelUsage: new Map(this.modelUsage),
+      requests: this.requests,
+      promptTokens: this.promptTokens,
+      completionTokens: this.completionTokens,
+      lastModel: this.lastModel,
+    };
     this.history = [];
     this.modelUsage.clear();
     this.requests = 0;
@@ -55,6 +70,15 @@ export class UsageTracker implements vscode.Disposable {
     this.completionTokens = 0;
     this.lastModel = undefined;
     const saved = await this.persist();
+    if (!saved) {
+      this.history = snapshot.history;
+      this.modelUsage.clear();
+      for (const [modelId, entry] of snapshot.modelUsage) this.modelUsage.set(modelId, entry);
+      this.requests = snapshot.requests;
+      this.promptTokens = snapshot.promptTokens;
+      this.completionTokens = snapshot.completionTokens;
+      this.lastModel = snapshot.lastModel;
+    }
     this.render();
     return saved;
   }
