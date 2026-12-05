@@ -395,3 +395,71 @@ The only variant this decision leaves open is the opt-in `failover-on-429` of #1
 **Decision:** `src/inlineCompletion.ts` defines `MAX_SUFFIX_CHARS` at 1000, the `suffix` field on `CompletionRequest`, and `createCompletionSuffixSupport`, which returns an in-memory `CompletionSuffixSupport` with `supports` and `markUnsupported`; nothing is written to settings or `globalState`. `buildCompletionRequest` omits the suffix when support is false or the cursor sits at end of file, and `trimSuffixOverlap` drops the longest start of the suffix that a suggestion repeats at its end so restated code is not inserted twice, with a suggestion left holding nothing but that overlap discarded instead of inserted. `requestInlineCompletion` sends the suffix once and retries once through `sendCompletionOnce`, without it, only when the response is an HTTP 400 or 422 — the statuses in `SUFFIX_REJECTION_STATUSES`. If that retry fails, the original outcome is returned and the model is not blamed; `markUnsupported` runs only after the retry succeeds, so a failed request can never teach the session the wrong lesson. `src/inlineCompletionProvider.ts` creates one `suffixSupport` per provider and passes it on every request, so the memory spans documents within a session but not a reload.
 
 **Follow-up:** The flag is dropped on reload and relearned on the first 400 or 422. That is deliberate; persisting it becomes worth revisiting only if a gateway starts rejecting the field on every request.
+
+## Merge order for stacked PRs (rounds 1-2)
+
+**Question:** ~25 PRs from factory rounds 1-2 are stacked on task/issue-* branches with origin/main still at 3e86482 (#207). What is the safe merge order?
+
+**Context:** PR #278 documented the round 3 merge order. This section extends that pattern to rounds 1-2, which include the foundational refactoring, completion fixes, and governance PRs.
+
+**Dependency stacks identified:**
+
+| Stack | Root | Dependents | Files |
+|---|---|---|---|
+| A (foundation) | #217 (task/issue-217) | #220, #221→#222→#232 | CI lint, decomposition, coverage |
+| B (completion) | #208, #209 | #234, #235→#243, #261, #264 | usage history, inline pause |
+| C (config) | #211 | #233→#241, #260 | completion tuning, machine scope |
+| D (repo) | #218 | #236, #244, #240 | engines.node, factory board |
+| E (CI deps) | #219 | #229 | dependency audit |
+| F (round 3 feature) | #237, #239, #253 | #245, #247, #256, #257, #238→#277→#281, #262→#278 | split modules, pause toggle |
+| G (docs/main) | standalone | #259, #270, #271→#286, #272, #273, #274, #275→#288 | governance, integration, tests |
+
+**Recommended merge order (topological):**
+
+1. **Stack G (docs/main-based)** — no dependencies, merge first to clear backlog:
+   - #259 (Node version governance)
+   - #270 (Renovate triage docs)
+   - #271 (NaN docs integration) → then #286 (inline completions fix)
+   - #272 (Detection Runs tracker)
+   - #273 (Renovate triage)
+   - #274 (openai tests)
+   - #275 (loopback alignment) → then #288 (loopback test docs)
+
+2. **Stack A (foundation)** — enables stacks B, C, D, F:
+   - #217 (task/issue-217 base)
+   - #220 (oxlint CI)
+   - #221 (decompose extension.ts) → #222 (coverage 80%) → #232 (coverage lift)
+
+3. **Stack E (CI deps)** — independent of A:
+   - #219 → #229 (dependency audit)
+
+4. **Stack B (completion)** — depends on #217 being merged:
+   - #208 → #234 (usage history)
+   - #209 → #235 (inline pause) → #243, #261, #264
+
+5. **Stack C (config)** — depends on #217:
+   - #211 → #233 (completion tuning) → #241, #260
+
+6. **Stack D (repo/governance)** — depends on #217:
+   - #218 → #236 (engines.node), #244, #240
+
+7. **Stack F (round 3 feature stack)** — depends on #217, #237, #239, #253:
+   - #237 (split modules) → #245 (coverage 93%)
+   - #239 (pure command logic) → #247, #256, #257
+   - #238 (decomposition rework) → #277, #281
+   - #253 (pause toggle) → #262, #278
+
+**Verification method:**
+
+For each consecutive pair in the order above:
+```bash
+git fetch origin
+git merge-base --is-ancestor origin/<base-branch> origin/<head-branch>
+git merge-tree $(git merge-base origin/main origin/<base-branch>) origin/main origin/<head-branch>
+```
+
+If `merge-base --is-ancestor` returns 0 and `merge-tree` shows no conflicts, the merge is safe.
+
+**Follow-up:** After all PRs in a stack are merged, the task/issue-* branches can be deleted. The main branch will then include all the accumulated changes from rounds 1-3.
+
+**Decision:** This merge order document is the reference for coordinating the merge of the ~25 stacked PRs. Each PR requires human review and merge; the factory does not merge automatically.
