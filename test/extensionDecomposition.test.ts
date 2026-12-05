@@ -28,6 +28,7 @@ const PUBLIC_COMMANDS = [
   "nanBuilders.setCompletionModel",
   "nanBuilders.switchProfile",
   "nanBuilders.showUsage",
+  "nanBuilders.toggleInlineCompletions",
 ] as const;
 
 function readSource(name: string): string {
