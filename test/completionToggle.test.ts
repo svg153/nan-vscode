@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 import {
   COMPLETION_PAUSED_KEY,
@@ -59,4 +61,12 @@ test("selecting a model resumes completions even when paused", () => {
   assert.equal(resumeOnModelSelection("  gpt-5.3-codex  "), true);
   assert.equal(resumeOnModelSelection(""), false);
   assert.equal(resumeOnModelSelection("   "), false);
+});
+test("README declares the pause is per-window and promises no cross-window sync", () => {
+  // #252: globalState has no cross-window change event, so the docs must not
+  // promise that pausing in one window stops completions in other windows.
+  const readme = readFileSync(resolve(__dirname, "../../README.md"), "utf8");
+  assert.doesNotMatch(readme, /other open windows stop/i);
+  assert.match(readme, /per-window/i);
+  assert.match(readme, /does not push `globalState` changes to other open windows/i);
 });

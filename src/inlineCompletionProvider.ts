@@ -34,8 +34,9 @@ export class NanInlineCompletionProvider implements vscode.InlineCompletionItemP
     /** Local usage history shared with chat; counts and model IDs only. */
     private readonly usage: Pick<UsageTracker, "record">,
     /**
-     * Pause flag from #212, checked per request so a toggle in any window
-     * stops requests immediately (registration sync is per-window).
+     * Pause flag from #212, re-checked per request so toggling stops requests
+     * in this window immediately. VS Code does not push globalState changes
+     * across windows, so the pause is per-window (#252).
      */
     private readonly isPaused: () => boolean,
   ) {}
