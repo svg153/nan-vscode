@@ -395,3 +395,11 @@ The only variant this decision leaves open is the opt-in `failover-on-429` of #1
 **Decision:** `src/inlineCompletion.ts` defines `MAX_SUFFIX_CHARS` at 1000, the `suffix` field on `CompletionRequest`, and `createCompletionSuffixSupport`, which returns an in-memory `CompletionSuffixSupport` with `supports` and `markUnsupported`; nothing is written to settings or `globalState`. `buildCompletionRequest` omits the suffix when support is false or the cursor sits at end of file, and `trimSuffixOverlap` drops the longest start of the suffix that a suggestion repeats at its end so restated code is not inserted twice, with a suggestion left holding nothing but that overlap discarded instead of inserted. `requestInlineCompletion` sends the suffix once and retries once through `sendCompletionOnce`, without it, only when the response is an HTTP 400 or 422 — the statuses in `SUFFIX_REJECTION_STATUSES`. If that retry fails, the original outcome is returned and the model is not blamed; `markUnsupported` runs only after the retry succeeds, so a failed request can never teach the session the wrong lesson. `src/inlineCompletionProvider.ts` creates one `suffixSupport` per provider and passes it on every request, so the memory spans documents within a session but not a reload.
 
 **Follow-up:** The flag is dropped on reload and relearned on the first 400 or 422. That is deliberate; persisting it becomes worth revisiting only if a gateway starts rejecting the field on every request.
+
+## Dependency Automation Reference
+
+**Question:** Where is the dependency automation status documented?
+
+**Decision:** See `docs/DEPENDENCY-AUTOMATION.md` for the current state of Renovate and Dependabot configuration, dashboard status, and triage history. This document is updated when dependency automation changes or after major triage efforts.
+
+**Follow-up:** Update `docs/DEPENDENCY-AUTOMATION.md` when new dependency PRs are created or when the dashboard state changes significantly.
