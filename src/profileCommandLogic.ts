@@ -167,6 +167,15 @@ export function profileKeyInput(profileId: string): { title: string; prompt: str
   };
 }
 
+/** InputBox title/prompt for the key step of the add-profile flow. Restores the
+ * pre-split copy that promised the key is never written to settings. */
+export function addProfileKeyInput(profileId: string): { title: string; prompt: string } {
+  return {
+    title: `NaN Builders: API key for profile "${profileId}"`,
+    prompt: "Paste the API key. It is stored in VS Code SecretStorage and never written to settings.",
+  };
+}
+
 /** InputBox title/prompt for the add-profile flow. */
 export function addProfileInput(): { title: string; prompt: string } {
   return {
