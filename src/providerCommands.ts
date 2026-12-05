@@ -10,22 +10,20 @@ import { assignModelProfile, clearModelAssignment } from "./profileAssignments";
 import { ModelDiscoveryError, type NanChatModelProvider } from "./provider";
 import { formatConnectionOk, formatConnectionWarning } from "./providerDiagnostics";
 import { parseProfileModelAssignment, profileSecretName, readConfiguredCredential, resolveActiveProfile } from "./profiles";
-
-type ProviderAction =
-  | "set"
-  | "validate"
-  | "clear"
-  | "completionModel"
-  | "profiles"
-  | "assign"
-  | "unassign"
-  | "dashboard"
-  | "docs";
-
-/** The credential Manage Provider acts on: the active profile, else the shared key. */
-function credentialScope(activeProfile: string | undefined): string {
-  return activeProfile ? `profile "${activeProfile}"` : "shared key";
-}
+import { toQuickPickItems } from "./vscodePickItems";
+import {
+  buildProviderMenu,
+  credentialScope,
+  formatConnectionOkMessage,
+  formatKeyRemovedMessage,
+  formatKeySaveConsentMessage,
+  formatKeySavedMessage,
+  formatKeyValidMessage,
+  formatMissingKeyTestConnectionMessage,
+  keyInputPrompts,
+  TEST_CONNECTION_CONSENT_DENIED_MESSAGE,
+  VALIDATION_CONSENT_DENIED_MESSAGE,
+} from "./providerCommandLogic";
 
 export async function manageProvider(
   context: vscode.ExtensionContext,
@@ -40,70 +38,16 @@ export async function manageProvider(
   const assignments = Object.keys(effortOverrides()).filter((key) => parseProfileModelAssignment(key) !== undefined);
   const completionModel = currentCompletionModel();
 
-  const items: Array<vscode.QuickPickItem & { action?: ProviderAction }> = [
-    {
-      label: "$(key) Set or replace API key",
-      description: existing ? `A key is configured for the ${scope}` : `No key configured for the ${scope}`,
-      action: "set",
-    },
-    {
-      label: "$(check) Validate API key and refresh models",
-      description: existing ? `Check the ${scope} against /v1/models` : "Configure a key first",
-      action: "validate",
-    },
-  ];
+  const items = buildProviderMenu({
+    existingKey: !!existing,
+    scope,
+    profiles: settings.profiles,
+    activeProfile,
+    assignmentCount: assignments.length,
+    completionModel,
+  });
 
-  if (existing) {
-    items.push({
-      label: "$(trash) Clear API key",
-      description: `Remove the ${scope} from VS Code SecretStorage`,
-      action: "clear",
-    });
-  }
-
-  items.push(
-    { kind: vscode.QuickPickItemKind.Separator, label: "Inline completions" },
-    {
-      label: "$(edit) Set inline completion model",
-      description: completionModel ? `Current: ${completionModel}` : "Off",
-      action: "completionModel",
-    },
-    { kind: vscode.QuickPickItemKind.Separator, label: "Profiles" },
-    {
-      label: "$(account) Manage profiles",
-      description: settings.profiles.length
-        ? `${settings.profiles.length} configured · active: ${activeProfile ?? "none"}`
-        : "No profiles configured; models use the shared key",
-      action: "profiles",
-    },
-    {
-      label: "$(symbol-namespace) Assign a model to a profile",
-      description: settings.profiles.length
-        ? "Route one model with a profile::model entry"
-        : "Add a profile first",
-      action: "assign",
-    },
-    ...(assignments.length > 0
-      ? [
-          {
-            label: "$(close) Remove a model assignment",
-            description: `${assignments.length} profile::model assignment(s) configured`,
-            action: "unassign" as ProviderAction,
-          },
-        ]
-      : []),
-    { kind: vscode.QuickPickItemKind.Separator, label: "Links" },
-    {
-      label: "$(link-external) Open NaN Builders dashboard",
-      action: "dashboard",
-    },
-    {
-      label: "$(book) Open NaN Builders documentation",
-      action: "docs",
-    },
-  );
-
-  const choice = await vscode.window.showQuickPick(items, {
+  const choice = await vscode.window.showQuickPick(toQuickPickItems(items), {
     title: "NaN Builders",
     placeHolder: "Manage the VS Code language model provider",
   });
@@ -113,11 +57,10 @@ export async function manageProvider(
 
   switch (choice.action) {
     case "set": {
+      const input = keyInputPrompts(activeProfile, activeProfile ? profileSecretName(activeProfile) : "");
       const value = await vscode.window.showInputBox({
-        title: activeProfile ? `NaN Builders API Key for profile "${activeProfile}"` : "NaN Builders API Key",
-        prompt: activeProfile
-          ? `Paste the API key for profile "${activeProfile}". It is stored in VS Code SecretStorage under ${profileSecretName(activeProfile)}.`
-          : "Paste your API key. It is stored in VS Code SecretStorage.",
+        title: input.title,
+        prompt: input.prompt,
         password: true,
         ignoreFocusOut: true,
         placeHolder: "sk-...",
@@ -132,15 +75,11 @@ export async function manageProvider(
       }
       try {
         const count = await provider.validateConfiguredKey();
-        vscode.window.showInformationMessage(
-          `NaN Builders API key saved for the ${scope}. ${count} model IDs are currently available to this API key.`,
-        );
+        vscode.window.showInformationMessage(formatKeySavedMessage(scope, count));
         await onKeyChanged?.();
       } catch (error) {
         if (error instanceof HttpEndpointConsentDeniedError) {
-          vscode.window.showInformationMessage(
-            `The API key was saved for the ${scope}, but it was not validated because HTTP endpoint access was declined.`,
-          );
+          vscode.window.showInformationMessage(formatKeySaveConsentMessage(scope));
         } else if (!isAbortError(error)) {
           vscode.window.showErrorMessage(errorMessage(error));
         }
@@ -151,12 +90,10 @@ export async function manageProvider(
       try {
         const count = await provider.validateConfiguredKey();
         provider.refresh();
-        vscode.window.showInformationMessage(
-          `NaN Builders API key is valid for the ${scope}. ${count} model IDs are currently available to this API key.`,
-        );
+        vscode.window.showInformationMessage(formatKeyValidMessage(scope, count));
       } catch (error) {
         if (error instanceof HttpEndpointConsentDeniedError) {
-          vscode.window.showInformationMessage("Validation was canceled because HTTP endpoint access was declined.");
+          vscode.window.showInformationMessage(VALIDATION_CONSENT_DENIED_MESSAGE);
         } else if (!isAbortError(error)) {
           vscode.window.showErrorMessage(errorMessage(error));
         }
@@ -169,9 +106,7 @@ export async function manageProvider(
       } else {
         await provider.clearApiKey();
       }
-      vscode.window.showInformationMessage(
-        `NaN Builders API key removed from VS Code SecretStorage (${scope}).`,
-      );
+      vscode.window.showInformationMessage(formatKeyRemovedMessage(scope));
       return;
     case "completionModel":
       await setCompletionModel(provider);
@@ -202,11 +137,7 @@ export async function manageProvider(
 export async function testConnection(provider: NanChatModelProvider): Promise<void> {
   const credential = await provider.configuredCredential();
   if (!credential.apiKey) {
-    vscode.window.showWarningMessage(
-      credential.profileId
-        ? `NaN Builders profile "${credential.profileId}" has no API key. Run 'NaN Builders: Manage Provider' → Profiles to set it, then test the connection again.`
-        : "No NaN Builders API key is configured. Run 'NaN Builders: Manage Provider' to add one, then test the connection again.",
-    );
+    vscode.window.showWarningMessage(formatMissingKeyTestConnectionMessage(credential.profileId));
     return;
   }
 
@@ -217,12 +148,10 @@ export async function testConnection(provider: NanChatModelProvider): Promise<vo
       vscode.window.showWarningMessage(formatConnectionWarning(provider.getBaseUrl(), provider.discoveryError()));
       return;
     }
-    vscode.window.showInformationMessage(`NaN Builders: ${formatConnectionOk(modelIds)}`);
+    vscode.window.showInformationMessage(formatConnectionOkMessage(formatConnectionOk(modelIds)));
   } catch (error) {
     if (error instanceof HttpEndpointConsentDeniedError) {
-      vscode.window.showWarningMessage(
-        "NaN Builders could not test the connection because access to the HTTP endpoint was declined.",
-      );
+      vscode.window.showWarningMessage(TEST_CONNECTION_CONSENT_DENIED_MESSAGE);
       return;
     }
     if (isAbortError(error)) {

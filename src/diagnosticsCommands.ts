@@ -1,11 +1,19 @@
 import * as vscode from "vscode";
 import { PROVIDER_VENDOR } from "./constants";
+import {
+  DIAGNOSTICS_COPIED_MESSAGE,
+  formatHostModelReadFailure,
+  formatReportBuildFailure,
+  formatSecretListReadFailure,
+  runCopyDiagnostics,
+  runShowDiagnostics,
+  shouldDetectVendorConflict,
+} from "./diagnosticsCommandLogic";
 import { diagnostic } from "./diagnostics";
 import { errorMessage } from "./errors";
 import { effortOverrides, profileSettings } from "./extensionSettings";
 import { parseProfileModelAssignment, resolveActiveProfile } from "./profiles";
 import {
-  DIAGNOSTICS_COPIED_MESSAGE,
   collectDiagnostics,
   formatClipboardReport,
   selectHostModels,
@@ -45,7 +53,7 @@ export async function detectHostVendorConflict(
   hostModels?: Awaited<ReturnType<typeof selectHostModels>>,
 ): Promise<VendorConflict | undefined> {
   const ownIds = await publishedModelIds(provider);
-  if (!ownIds || ownIds.length === 0) {
+  if (!shouldDetectVendorConflict(ownIds)) {
     return undefined;
   }
   let observed: Awaited<ReturnType<typeof selectHostModels>>;
@@ -59,7 +67,7 @@ export async function detectHostVendorConflict(
   }
   return detectVendorConflict(
     observed.map((model) => model.id),
-    ownIds,
+    ownIds ?? [],
   );
 }
 
@@ -78,14 +86,14 @@ async function diagnosticsInput(
   try {
     hostModels = await selectHostModels(vscode.lm, PROVIDER_VENDOR);
   } catch (error) {
-    throw new Error(`NaN Builders diagnostics failed to read the host model list: ${errorMessage(error)}`);
+    throw new Error(formatHostModelReadFailure(errorMessage(error)));
   }
 
   let secretKeys: readonly string[];
   try {
     secretKeys = await context.secrets.keys();
   } catch (error) {
-    throw new Error(`NaN Builders diagnostics failed to read the stored key list: ${errorMessage(error)}`);
+    throw new Error(formatSecretListReadFailure(errorMessage(error)));
   }
 
   const settings = profileSettings();
@@ -118,7 +126,7 @@ async function diagnosticsReport(
   try {
     return collectDiagnostics(input);
   } catch (error) {
-    throw new Error(`NaN Builders diagnostics failed to build the report: ${errorMessage(error)}`);
+    throw new Error(formatReportBuildFailure(errorMessage(error)));
   }
 }
 
@@ -133,21 +141,18 @@ export async function showDiagnostics(
   provider: NanChatModelProvider,
   channel: vscode.OutputChannel,
 ): Promise<void> {
-  let markdown: string;
-  try {
-    markdown = await diagnosticsReport(context, provider);
-  } catch (error) {
-    vscode.window.showErrorMessage(errorMessage(error));
-    return;
-  }
-
-  try {
-    const document = await vscode.workspace.openTextDocument({ language: "markdown", content: markdown });
-    await vscode.window.showTextDocument(document, { preview: false });
-  } catch {
-    channel.appendLine(markdown);
-    channel.show(true);
-  }
+  await runShowDiagnostics({
+    buildReport: () => diagnosticsReport(context, provider),
+    showAsDocument: async (markdown) => {
+      const document = await vscode.workspace.openTextDocument({ language: "markdown", content: markdown });
+      await vscode.window.showTextDocument(document, { preview: false });
+    },
+    showInChannel: (markdown) => {
+      channel.appendLine(markdown);
+      channel.show(true);
+    },
+    showError: (message) => vscode.window.showErrorMessage(message),
+  });
 }
 
 /**
@@ -158,19 +163,13 @@ export async function copyDiagnostics(
   context: vscode.ExtensionContext,
   provider: NanChatModelProvider,
 ): Promise<void> {
-  let report: string;
-  try {
-    report = formatClipboardReport(await diagnosticsReport(context, provider));
-  } catch (error) {
-    vscode.window.showErrorMessage(errorMessage(error));
-    return;
-  }
-
-  try {
-    await vscode.env.clipboard.writeText(report);
-  } catch (error) {
-    vscode.window.showErrorMessage(`NaN Builders could not copy the diagnostics report: ${errorMessage(error)}`);
-    return;
-  }
-  vscode.window.showInformationMessage(DIAGNOSTICS_COPIED_MESSAGE);
+  await runCopyDiagnostics({
+    buildReport: () => diagnosticsReport(context, provider),
+    formatReport: formatClipboardReport,
+    copyToClipboard: async (text) => {
+      await vscode.env.clipboard.writeText(text);
+    },
+    showError: (message) => vscode.window.showErrorMessage(message),
+    showCopied: () => vscode.window.showInformationMessage(DIAGNOSTICS_COPIED_MESSAGE),
+  });
 }

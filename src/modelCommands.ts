@@ -1,13 +1,31 @@
 import * as vscode from "vscode";
-import { buildAvailableModelPickItems, type AvailableModelOption } from "./availableModelPicker";
+import { buildAvailableModelPickItems } from "./availableModelPicker";
 import { buildCompletionModelPickItems, completionModelFromPick } from "./completionModelPicker";
 import { diagnostic } from "./diagnostics";
-import { getKnownModel, resolveReasoningEffort, toDisplayMetadata, type ModelMetadata } from "./modelCatalog";
+import { getKnownModel, resolveReasoningEffort } from "./modelCatalog";
+import {
+  buildEffortLevelItems,
+  buildEffortModelItems,
+  completionChangedMessage,
+  completionUnchangedMessage,
+  decideEffortWrite,
+  effortLevelPickerTitle,
+  effortOverrideKey,
+  effortRoutedFollowup,
+  formatCopiedModelMessage,
+  formatNoKeyModelsMessage,
+  NO_MODELS_DISCOVERED_MESSAGE,
+  NO_SELECTABLE_EFFORT_MODELS_MESSAGE,
+  NO_USABLE_CHAT_MODELS_MESSAGE,
+  selectEffortModels,
+  toAvailableModelOptions,
+} from "./modelCommandLogic";
 import { formatConnectionWarning } from "./providerDiagnostics";
-import { AUTO_EFFORT, effortOverride, resolveModelRoute } from "./profiles";
+import { effortOverride, resolveModelRoute } from "./profiles";
 import { profileSettings } from "./extensionSettings";
 import type { NanChatModelProvider } from "./provider";
 import { MANAGE_PROVIDER_ACTION } from "./vendorConflict";
+import { toQuickPickItems } from "./vscodePickItems";
 
 /**
  * Per-model reasoning effort selector: picks a model that documents effort
@@ -22,35 +40,34 @@ export async function setModelReasoningEffort(provider: NanChatModelProvider): P
   } finally {
     cancellation.dispose();
   }
-  const selectable = models
-    .map((model) => ({ model, ladder: getKnownModel(model.id)?.reasoningEffortValues ?? [] }))
-    .filter((entry) => entry.ladder.length > 0);
+  const selectable = selectEffortModels(
+    models.map((model) => ({
+      id: model.id,
+      name: model.name,
+      ladder: getKnownModel(model.id)?.reasoningEffortValues ?? [],
+    })),
+  );
   if (selectable.length === 0) {
-    vscode.window.showInformationMessage("No NaN Builders models with selectable reasoning effort are available (configure an API key first).");
+    vscode.window.showInformationMessage(NO_SELECTABLE_EFFORT_MODELS_MESSAGE);
     return;
   }
-  const modelPick = await vscode.window.showQuickPick(
-    selectable.map(({ model, ladder }) => ({
-      id: model.id,
-      label: model.name,
-      description: ladder.join(" < "),
-    })),
-    { title: "NaN Builders: Set Model Reasoning Effort", placeHolder: "Choose a model" },
-  );
+  const modelPick = await vscode.window.showQuickPick(toQuickPickItems(buildEffortModelItems(selectable)), {
+    title: "NaN Builders: Set Model Reasoning Effort",
+    placeHolder: "Choose a model",
+  });
   if (!modelPick) {
     return;
   }
-  const selected = selectable.find((candidate) => candidate.model.id === modelPick.id)!;
-  const entry = { id: selected.model.id, ladder: selected.ladder };
+  const selected = selectable.find((candidate) => candidate.id === modelPick.id)!;
+  const entry = { id: selected.id, ladder: selected.ladder };
   const configuration = vscode.workspace.getConfiguration("nanBuilders");
   const overrides = configuration.get<Record<string, unknown>>("reasoningEffortByModel", {});
   // The write targets the entry that actually governs the request: the
   // `profile::model` assignment when the model is routed to a profile, else the
   // plain model id.
   const route = resolveModelRoute(profileSettings(), overrides, entry.id);
-  const overrideKey =
-    route.source === "assignment" && route.profileId ? `${route.profileId}::${entry.id}` : entry.id;
   const routedTo = route.source === "assignment" ? route.profileId : undefined;
+  const overrideKey = effortOverrideKey(entry.id, routedTo);
   const perModel = effortOverride(overrides, entry.id, route.profileId);
   const current = resolveReasoningEffort({
     perModelOverride: perModel,
@@ -58,43 +75,25 @@ export async function setModelReasoningEffort(provider: NanChatModelProvider): P
     ladder: entry.ladder,
   });
   const levelPick = await vscode.window.showQuickPick(
-    [
-      ...entry.ladder.map((level) => ({
-        label: level,
-        description: level === current ? "$(checkmark) current" : undefined,
-        detail: level === current ? (perModel ? "per-model override" : "effective default") : undefined,
-      })),
-      { label: "Reset to auto", description: perModel ? "clears the per-model override" : "no override set", detail: "Use the global default / model default." },
-    ],
+    toQuickPickItems(buildEffortLevelItems(entry.ladder, current, perModel)),
     {
-      title: `${modelPick.label}: reasoning effort${routedTo ? ` (profile "${routedTo}")` : ""}`,
+      title: effortLevelPickerTitle(modelPick.label, routedTo),
       placeHolder: "Choose a level (values outside the model ladder are remapped to the closest one)",
     },
   );
   if (!levelPick) {
     return;
   }
-  const next: Record<string, unknown> = { ...overrides };
-  if (levelPick.label === "Reset to auto") {
-    // A routed model keeps its `profile::model` entry (routing is not an
-    // effort), so the entry is reset to `auto` instead of being removed.
-    if (routedTo) {
-      next[overrideKey] = AUTO_EFFORT;
-    } else {
-      delete next[overrideKey];
-    }
-  } else {
-    next[overrideKey] = levelPick.label;
-  }
+  const { next, message } = decideEffortWrite({
+    overrides,
+    overrideKey,
+    routedTo,
+    modelLabel: modelPick.label,
+    pickedLabel: levelPick.label,
+  });
   await configuration.update("reasoningEffortByModel", next, vscode.ConfigurationTarget.Global);
   provider.refresh();
-  const message =
-    levelPick.label === "Reset to auto"
-      ? `NaN Builders: ${modelPick.label} reasoning effort reset to auto.`
-      : `NaN Builders: ${modelPick.label} reasoning effort set to ${levelPick.label}.`;
-  vscode.window.showInformationMessage(
-    routedTo ? `${message} The model still uses profile "${routedTo}".` : message,
-  );
+  vscode.window.showInformationMessage(routedTo ? `${message} ${effortRoutedFollowup(routedTo)}` : message);
 }
 
 /**
@@ -119,9 +118,7 @@ export async function setCompletionModel(provider: NanChatModelProvider): Promis
     return;
   }
   if (models.length === 0) {
-    vscode.window.showWarningMessage(
-      "NaN Builders cannot set an inline completion model yet: no usable models were discovered for the configured API key. Run 'NaN Builders: Manage Provider' to add or validate a key, then try again.",
-    );
+    vscode.window.showWarningMessage(NO_MODELS_DISCOVERED_MESSAGE);
     return;
   }
   const configuration = vscode.workspace.getConfiguration("nanBuilders");
@@ -136,19 +133,11 @@ export async function setCompletionModel(provider: NanChatModelProvider): Promis
     return;
   }
   if (next === current) {
-    vscode.window.showInformationMessage(
-      next
-        ? `NaN Builders: inline completions already use ${next}.`
-        : "NaN Builders: inline completions are already disabled.",
-    );
+    vscode.window.showInformationMessage(completionUnchangedMessage(next));
     return;
   }
   await configuration.update("completionModel", next, vscode.ConfigurationTarget.Global);
-  vscode.window.showInformationMessage(
-    next
-      ? `NaN Builders: inline completions now use ${next}.`
-      : "NaN Builders: inline completions disabled.",
-  );
+  vscode.window.showInformationMessage(completionChangedMessage(next));
 }
 
 /** Configured inline completion model, or "" when the feature is off. */
@@ -167,9 +156,7 @@ export async function showAvailableModels(provider: NanChatModelProvider): Promi
   const credential = await provider.configuredCredential();
   if (!credential.apiKey) {
     const choice = await vscode.window.showWarningMessage(
-      credential.profileId
-        ? `NaN Builders profile "${credential.profileId}" has no API key. Add one to list the models it can use.`
-        : "No NaN Builders API key is configured. Add one to list the models your key can use.",
+      formatNoKeyModelsMessage(credential.profileId),
       MANAGE_PROVIDER_ACTION,
     );
     if (choice === MANAGE_PROVIDER_ACTION) {
@@ -204,9 +191,7 @@ export async function showAvailableModels(provider: NanChatModelProvider): Promi
 
   const items = buildAvailableModelPickItems(toAvailableModelOptions(models, metadata));
   if (items.length === 0) {
-    vscode.window.showWarningMessage(
-      "NaN Builders found no usable chat models for the configured API key. Run 'NaN Builders: Test Connection' to diagnose the key and endpoint.",
-    );
+    vscode.window.showWarningMessage(NO_USABLE_CHAT_MODELS_MESSAGE);
     return;
   }
 
@@ -221,24 +206,5 @@ export async function showAvailableModels(provider: NanChatModelProvider): Promi
   }
   await vscode.env.clipboard.writeText(pick.model);
   diagnostic("showModels.copied", { model: pick.model });
-  vscode.window.showInformationMessage(`NaN Builders: copied ${pick.model} to the clipboard.`);
-}
-
-function toAvailableModelOptions(
-  models: readonly vscode.LanguageModelChatInformation[],
-  metadata: readonly ModelMetadata[],
-): AvailableModelOption[] {
-  const byId = new Map(metadata.map((model) => [model.id, model]));
-  return models.map((model) => {
-    const info = byId.get(model.id) ?? toDisplayMetadata(model.id);
-    return {
-      id: model.id,
-      name: info.name,
-      contextWindow: info.contextWindow,
-      maxOutputTokens: info.maxOutputTokens,
-      imageInput: info.imageInput,
-      toolCalling: info.toolCalling,
-      largerModel: info.largerModel,
-    };
-  });
+  vscode.window.showInformationMessage(formatCopiedModelMessage(pick.model));
 }
