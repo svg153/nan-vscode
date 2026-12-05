@@ -254,6 +254,8 @@ Requests are queued per API key. NaN serves at most 7 concurrent requests per ke
 
 Run **NaN Builders: Set Inline Completion Model** from the Command Palette (it is also the **Set inline completion model** entry under *Inline completions* in **NaN Builders: Manage Provider**) and pick any model ID returned by `/v1/models`, or pick **Disable inline completions** to clear `nanBuilders.completionModel` and unregister the provider. The picker reuses the model-discovery cache the chat picker already fills, marks the model that is currently configured, and writes the global `nanBuilders.completionModel` setting; the existing configuration listener registers or disposes the inline provider, so nothing else changes. When no API key is configured or discovery fails, the command shows an actionable warning naming the failing endpoint and the command to run next, and leaves the setting untouched; dismissing the picker writes nothing.
 
+To pause completions temporarily — for example while working on sensitive code or watching credits — run **NaN Builders: Toggle Inline Completions** (also the **Pause inline completions** / **Resume inline completions** entry under *Inline completions* in **NaN Builders: Manage Provider**). Pausing unregisters the provider so no completion request is sent, while `nanBuilders.completionModel` keeps its value; running the toggle again resumes with the same model and no picker. The paused state is stored in workspace-independent extension state, so it survives window reloads, and the Manage Provider entry reflects it. Toggling without a configured model warns and points to **NaN Builders: Set Inline Completion Model**.
+
 ## Architecture
 
 ```text

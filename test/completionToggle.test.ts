@@ -1,0 +1,52 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import {
+  COMPLETION_PAUSED_KEY,
+  SET_COMPLETION_MODEL_COMMAND,
+  decideInlineCompletionToggle,
+  resolveInlineRegistration,
+} from "../src/completionToggle";
+
+test("paused flag flips to paused when a model is configured", () => {
+  const decision = decideInlineCompletionToggle(false, "gpt-5.3-codex");
+  assert.equal(decision.kind, "paused");
+  assert.match(decision.message, /paused/i);
+});
+
+test("toggling while paused resumes with the configured model", () => {
+  const decision = decideInlineCompletionToggle(true, "gpt-5.3-codex");
+  assert.equal(decision.kind, "resumed");
+  assert.match(decision.message, /gpt-5\.3-codex/);
+});
+
+test("toggling without a configured model warns and points to the picker", () => {
+  const decision = decideInlineCompletionToggle(false, "");
+  assert.equal(decision.kind, "no-model");
+  assert.match(decision.message, /Set Inline Completion Model/);
+  assert.equal(SET_COMPLETION_MODEL_COMMAND, "nanBuilders.setCompletionModel");
+});
+
+test("a whitespace-only model counts as no model", () => {
+  assert.equal(decideInlineCompletionToggle(false, "   ").kind, "no-model");
+});
+
+test("registration happens only with a model and no pause", () => {
+  assert.equal(resolveInlineRegistration("gpt-5.3-codex", false), "register");
+  assert.equal(resolveInlineRegistration("gpt-5.3-codex", true), "unregister");
+  assert.equal(resolveInlineRegistration("", false), "unregister");
+  assert.equal(resolveInlineRegistration("  ", true), "unregister");
+});
+
+test("paused completions send no requests even with the model kept", () => {
+  // The model setting is untouched while paused, so resume needs no picker.
+  const paused = decideInlineCompletionToggle(false, "gpt-5.3-codex");
+  const model = "gpt-5.3-codex";
+  assert.equal(resolveInlineRegistration(model, paused.kind === "paused"), "unregister");
+  const resumed = decideInlineCompletionToggle(true, model);
+  assert.equal(resolveInlineRegistration(model, resumed.kind === "paused"), "register");
+});
+
+test("pause state key is a stable globalState key", () => {
+  assert.equal(COMPLETION_PAUSED_KEY, "nanBuilders.inlineCompletionsPaused");
+});
