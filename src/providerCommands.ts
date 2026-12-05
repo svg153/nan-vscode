@@ -3,6 +3,7 @@ import { NAN_DASHBOARD_URL, NAN_DOCS_URL, SECRET_API_KEY } from "./constants";
 import { diagnostic } from "./diagnostics";
 import { errorMessage, isAbortError } from "./errors";
 import { effortOverrides, profileSettings } from "./extensionSettings";
+import { COMPLETION_PAUSED_KEY } from "./completionToggle";
 import { HttpEndpointConsentDeniedError } from "./httpEndpointGuard";
 import { currentCompletionModel, setCompletionModel } from "./modelCommands";
 import { manageProfiles } from "./profileCommands";
@@ -29,6 +30,8 @@ export async function manageProvider(
   context: vscode.ExtensionContext,
   provider: NanChatModelProvider,
   onKeyChanged?: () => Promise<void>,
+  onToggleCompletions?: () => Promise<void>,
+  onCompletionModelSet?: () => void,
 ): Promise<void> {
   const settings = profileSettings();
   const activeProfile = resolveActiveProfile(settings);
@@ -37,6 +40,7 @@ export async function manageProvider(
   const scope = credentialScope(activeProfile);
   const assignments = Object.keys(effortOverrides()).filter((key) => parseProfileModelAssignment(key) !== undefined);
   const completionModel = currentCompletionModel();
+  const inlinePaused = context.globalState.get<boolean>(COMPLETION_PAUSED_KEY, false) === true;
 
   const items = buildProviderMenu({
     existingKey: !!existing,
@@ -45,6 +49,7 @@ export async function manageProvider(
     activeProfile,
     assignmentCount: assignments.length,
     completionModel,
+    inlinePaused,
   });
 
   const choice = await vscode.window.showQuickPick(toQuickPickItems(items), {
@@ -109,7 +114,12 @@ export async function manageProvider(
       vscode.window.showInformationMessage(formatKeyRemovedMessage(scope));
       return;
     case "completionModel":
-      await setCompletionModel(provider);
+      await setCompletionModel(provider, onCompletionModelSet);
+      return;
+    case "toggleCompletions":
+      if (onToggleCompletions) {
+        await onToggleCompletions();
+      }
       return;
     case "profiles":
       await manageProfiles(context, provider, onKeyChanged);

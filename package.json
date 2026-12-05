@@ -45,6 +45,7 @@
     "onCommand:nanBuilders.showDiagnostics",
     "onCommand:nanBuilders.copyDiagnostics",
     "onCommand:nanBuilders.setCompletionModel",
+    "onCommand:nanBuilders.toggleInlineCompletions",
     "onCommand:nanBuilders.switchProfile"
   ],
   "main": "./out/src/extension.js",
@@ -95,6 +96,11 @@
         "command": "nanBuilders.setCompletionModel",
         "category": "NaN Builders",
         "title": "Set Inline Completion Model"
+      },
+      {
+        "command": "nanBuilders.toggleInlineCompletions",
+        "category": "NaN Builders",
+        "title": "Toggle Inline Completions"
       },
       {
         "command": "nanBuilders.switchProfile",

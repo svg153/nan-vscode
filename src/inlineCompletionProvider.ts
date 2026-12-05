@@ -33,6 +33,12 @@ export class NanInlineCompletionProvider implements vscode.InlineCompletionItemP
     private readonly slots: Pick<SlotQueueRegistry, "acquire">,
     /** Local usage history shared with chat; counts and model IDs only. */
     private readonly usage: Pick<UsageTracker, "record">,
+    /**
+     * Pause flag from #212, re-checked per request so toggling stops requests
+     * in this window immediately. VS Code does not push globalState changes
+     * across windows, so the pause is per-window (#252, #265).
+     */
+    private readonly isPaused: () => boolean,
   ) {}
 
   async provideInlineCompletionItems(
@@ -42,6 +48,10 @@ export class NanInlineCompletionProvider implements vscode.InlineCompletionItemP
     token: vscode.CancellationToken,
   ): Promise<vscode.InlineCompletionItem[] | undefined> {
     this.activeRequest?.abort();
+    if (this.isPaused()) {
+      diagnostic("inline.paused");
+      return undefined;
+    }
     const configuration = vscode.workspace.getConfiguration("nanBuilders");
     // Checked before any request, queue slot, or usage record so an excluded
     // document costs nothing and stays silent while typing.
