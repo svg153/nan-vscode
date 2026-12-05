@@ -34,10 +34,6 @@ export interface DiscoveredModel {
   readonly capabilities?: readonly string[];
 }
 
-interface ResolvedModelMetadata extends ModelMetadata {
-  readonly _api?: DiscoveredModel;
-}
-
 const CHAT_MODELS: readonly ModelMetadata[] = [
   {
     id: "deepseek-v4-flash",
