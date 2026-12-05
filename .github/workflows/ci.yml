@@ -4,9 +4,19 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+# A new push to the same PR/ref cancels the in-flight run instead of stacking
+# duplicate full CI runs. Safe with the required `test` check: branch
+# protection evaluates the run of the newest commit. No paths-ignore here on
+# purpose: the `main-pull-request` ruleset requires the `test` check on every
+# PR, so skipping docs-only PRs would block them from ever merging.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
@@ -25,7 +35,15 @@ jobs:
       - run: npm ci
       - name: Audit dependencies (advisories are non-blocking)
         run: npm run audit:dependencies
-      - run: npm run check
+      # `npm run check` would run the unit suite twice in CI (standalone, then
+      # again under c8 via test:coverage) and recompile for the Insiders step.
+      # Run the non-unit gates directly; test:coverage owns the unit-test gate
+      # and exits non-zero when tests fail. Locally, `npm run check` still
+      # runs the full sequence.
+      - run: npm run compile
+      - run: npm run test:extension
+      - name: Insiders integration tests
+        run: node scripts/run-insiders-integration.cjs
       - run: npm run test:coverage
       - run: npm run package
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
