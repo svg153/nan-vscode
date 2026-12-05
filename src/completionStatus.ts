@@ -7,7 +7,7 @@
 
 import { isCompletionExcluded } from "./completionExclusions";
 
-export type CompletionStatus = "off" | "excluded" | "active";
+export type CompletionStatus = "off" | "excluded" | "paused" | "active";
 
 export interface CompletionStatusInput {
   /** `nanBuilders.completionModel` setting value (may be empty or whitespace). */
@@ -16,6 +16,8 @@ export interface CompletionStatusInput {
   languageId: string;
   /** File path of the active document. */
   filePath: string;
+  /** `globalState` pause flag; a paused completion reports "paused" (#235). */
+  paused?: boolean;
   /** Configured language ids; `undefined` applies the defaults. */
   excludedLanguages?: readonly string[];
   /** Configured globs; `undefined` applies the defaults. */
@@ -24,13 +26,17 @@ export interface CompletionStatusInput {
 
 /**
  * Derive the completion status for the active editor: no configured model is
- * "off"; otherwise the same language/glob exclusions the provider applies at
- * request time decide between "excluded" and "active".
+ * "off"; an active pause reports "paused" (#235); otherwise the same
+ * language/glob exclusions the provider applies at request time decide
+ * between "excluded" and "active".
  */
 export function deriveCompletionStatus(input: CompletionStatusInput): CompletionStatus {
   const model = input.model.trim();
   if (!model) {
     return "off";
+  }
+  if (input.paused === true) {
+    return "paused";
   }
   if (
     isCompletionExcluded({
@@ -66,6 +72,12 @@ export function completionStatusPresentation(status: CompletionStatus, model: st
         text: "$(eye-closed) NaN completions excluded",
         tooltip:
           "Inline completions are excluded for this file (language or path rule). Click to change the completion model.",
+      };
+    case "paused":
+      return {
+        text: "$(debug-pause) NaN completions paused",
+        tooltip:
+          "Inline completions are paused. Click to choose a completion model, or run 'NaN Builders: Toggle Inline Completions' to resume.",
       };
     case "active":
       return {

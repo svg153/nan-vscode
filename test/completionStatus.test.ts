@@ -32,6 +32,23 @@ test("configured model with a non-excluded editor is active", () => {
   assert.equal(deriveCompletionStatus(base), "active");
 });
 
+test("paused flag reports paused even when the editor is not excluded (#235)", () => {
+  assert.equal(deriveCompletionStatus({ ...base, paused: true }), "paused");
+  assert.equal(
+    deriveCompletionStatus({ ...base, paused: true, languageId: "plaintext", filePath: "C:/repo/notes.txt" }),
+    "paused",
+  );
+});
+
+test("pause without a configured model stays off", () => {
+  assert.equal(deriveCompletionStatus({ ...base, model: "", paused: true }), "off");
+});
+
+test("resume clears the paused report (#235)", () => {
+  assert.equal(deriveCompletionStatus({ ...base, paused: true }), "paused");
+  assert.equal(deriveCompletionStatus({ ...base, paused: false }), "active");
+});
+
 test("custom exclusion lists are honored", () => {
   assert.equal(
     deriveCompletionStatus({ ...base, excludedLanguages: ["typescript"] }),
@@ -60,4 +77,11 @@ test("active presentation shows the model id", () => {
   const presentation = completionStatusPresentation("active", "  glm5.3-flash  ");
   assert.equal(presentation.text, "$(check) NaN glm5.3-flash");
   assert.match(presentation.tooltip, /glm5\.3-flash/);
+});
+
+test("paused presentation points at the toggle command (#235)", () => {
+  const presentation = completionStatusPresentation("paused", base.model);
+  assert.equal(presentation.text, "$(debug-pause) NaN completions paused");
+  assert.match(presentation.tooltip, /paused/i);
+  assert.match(presentation.tooltip, /Toggle Inline Completions/);
 });

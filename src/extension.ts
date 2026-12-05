@@ -193,7 +193,7 @@ export function activate(context: vscode.ExtensionContext): {
     };
   }, endpointGuard);
   const usage = new UsageTracker(context.globalState, account);
-  const completionStatus = new CompletionStatusBar();
+  const completionStatus = new CompletionStatusBar(context.globalState);
   diagnostic("activate.usageTracker.created");
   // One set of slots per API key, shared by chat and inline completions so the
   // gateway's per-key concurrency limit holds across both paths.
@@ -245,6 +245,9 @@ export function activate(context: vscode.ExtensionContext): {
       inlineRegistration = undefined;
       inlineRegistrationSelector = undefined;
     }
+    // The pause flag lives in globalState, which has no change event: refresh
+    // the status bar here so toggle and model-selection keep it in sync (#235).
+    completionStatus.refresh();
   };
   /**
    * Choosing a completion model is intent to have completions on, so clear a
