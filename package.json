@@ -68,7 +68,7 @@
             "apiBaseUrl": {
               "type": "string",
               "title": "API Base URL",
-              "markdownDescription": "OpenAI-compatible base URL. Leave empty to use the `nanBuilders.apiBaseUrl` setting.",
+              "markdownDescription": "OpenAI-compatible base URL. Leave empty to use the `nanBuilders.apiBaseUrl` setting. Non-loopback `http:` endpoints ask for explicit consent before the stored API key is sent.",
               "pattern": "^https?://"
             }
           }
@@ -134,7 +134,8 @@
           "type": "string",
           "default": "https://api.nan.builders/v1",
                   "scope": "machine",
-                  "description": "NaN Builders OpenAI-compatible API base URL. Change only for development or self-hosted compatibility testing."
+                  "markdownDescription": "NaN Builders OpenAI-compatible API base URL. Change only for development or self-hosted compatibility testing. Non-loopback `http:` endpoints ask for explicit consent before the stored API key is sent; loopback (`localhost`, `*.localhost`, `127.*`, `::1`) and `https:` never prompt. The policy is recorded in `docs/DECISIONS.md`.",
+                  "pattern": "^https?://"
                 },
         "nanBuilders.modelCacheSeconds": {
           "type": "number",

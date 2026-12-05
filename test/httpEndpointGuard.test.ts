@@ -19,6 +19,30 @@ test("API base URL is machine-scoped to prevent workspace endpoint overrides", (
   assert.equal(packageJson.contributes?.configuration?.properties?.["nanBuilders.apiBaseUrl"]?.scope, "machine");
 });
 
+test("apiBaseUrl settings document the http consent policy (#254)", () => {
+  const packageJson = JSON.parse(readFileSync(resolve(__dirname, "../../package.json"), "utf8")) as {
+    contributes?: {
+      languageModelChatProviders?: Array<{
+        configuration?: { properties?: Record<string, { markdownDescription?: string; pattern?: string }> };
+      }>;
+      configuration?: {
+        properties?: Record<string, { markdownDescription?: string; pattern?: string }>;
+      };
+    };
+  };
+  const globalSetting = packageJson.contributes?.configuration?.properties?.["nanBuilders.apiBaseUrl"];
+  const profileSetting = packageJson.contributes?.languageModelChatProviders?.[0]?.configuration?.properties?.["apiBaseUrl"];
+
+  // The schema stays permissive by design: the consent guard, not the pattern,
+  // decides what is safe to send over http. Both entries pin the same pattern.
+  assert.equal(globalSetting?.pattern, "^https?://");
+  assert.equal(profileSetting?.pattern, "^https?://");
+  for (const setting of [globalSetting, profileSetting]) {
+    assert.match(setting?.markdownDescription ?? "", /http/i);
+    assert.match(setting?.markdownDescription ?? "", /consent/i);
+  }
+});
+
 test("remoteHttpEndpoint requires confirmation only for non-loopback HTTP", () => {
   for (const endpoint of [
     "https://api.example.test/v1",
