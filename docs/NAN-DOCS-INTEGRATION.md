@@ -27,7 +27,7 @@ the pre-release channel, and the VSIX fallback.
 | Latest stable in this repo | v1.5.1 (`package.json`) | 2026-12-05 |
 | Pre-release channel | Automated on every releasing merge (issue #124) | 2026-11-18 |
 | VSIX fallback | <https://github.com/svg153/nan-vscode/releases> | 2026-12-05 |
-| Support scope | VS Code Chat/Agent providers; **not** inline completions | 2026-12-05 |
+| Support scope | VS Code Chat/Agent providers + inline completions (opt-in) | 2026-12-05 |
 
 ## Prepared upstream snippet — English (`src/content/docs/vscode.mdx`)
 
@@ -40,9 +40,8 @@ alternative.
 
 In addition to the manual Custom Endpoint setup below, the community-maintained
 extension [NaN Builders for VS Code](https://github.com/svg153/nan-vscode)
-registers NaN Builders models as native VS Code Chat/Agent providers. It is not
-an official NaN Builders product, and it supports Chat/Agent mode only — not
-inline completions.
+registers NaN Builders models as native VS Code Chat/Agent providers and
+inline completions (opt-in). It is not an official NaN Builders product.
 
 **Recommended path (Marketplace):**
 
@@ -75,9 +74,8 @@ Custom Endpoint, que permanece intacta como alternativa.
 Además de la configuración manual de Custom Endpoint descrita más abajo, la
 extensión mantenida por la comunidad
 [NaN Builders for VS Code](https://github.com/svg153/nan-vscode) registra los
-modelos de NaN Builders como proveedores nativos de VS Code Chat/Agent. No es
-un producto oficial de NaN Builders y ofrece soporte solo para Chat/Agent, no
-para completado inline.
+modelos de NaN Builders como proveedores nativos de VS Code Chat/Agent y
+completado inline (opt-in). No es un producto oficial de NaN Builders.
 
 **Ruta recomendada (Marketplace):**
 
@@ -107,7 +105,7 @@ totalmente válidas y no se ven afectadas por esta opción.
 | EN guide has the community option with working repo/releases links | Snippet ready; links verified (Marketplace 200, Releases live) |
 | ES guide is equivalent | Snippet ready, parity with EN |
 | No undocumented credential or Marketplace assumption | Steps cover only `Manage Provider`, key paste, `Refresh Models`; Marketplace listing verified live |
-| Chat/Agent vs inline completions distinguished; community label | Stated explicitly in both snippets |
+| Chat/Agent + inline completions (opt-in) documented; community label | Stated explicitly in both snippets |
 | Manual Custom Endpoint instructions unchanged | Snippets are additive and placed before them |
 | Upstream checks (`npm test`, `npx astro check`, `npm run build`) | Blocked with the upstream PR (repository 404) |
 | PR links this issue | Pending: to be opened against `helmcode/nan` when it reappears |
