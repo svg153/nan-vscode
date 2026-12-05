@@ -75,6 +75,10 @@ test("classifyBaseUrl routes every canonical loopback host to http-loopback", ()
 // guard (src/httpEndpointGuard.ts -> remoteHttpEndpoint) must classify the same
 // set of http hosts as loopback. remoteHttpEndpoint returns undefined for
 // loopback http (consent skipped) and the normalized endpoint otherwise.
+//
+// NOTE: This test auto-skips when the extension is not compiled (out/ directory
+// missing). This is expected in plugin-only runs. In CI, ensure `npm run compile`
+// runs before tests so the cross-component check is not silently skipped.
 test("plugin classifier and extension guard agree on loopback hosts", (t) => {
   const require = createRequire(import.meta.url);
   let guard;
