@@ -33,8 +33,14 @@ reportando las alertas correspondientes.
 | `tar` | `^7.5.24` | Symlink containment bypass, parsing de headers PAX, deadlocks de extracción | 8 high + 1 medium | [GHSA-jmj2-9c5q-vw73](https://github.com/advisories/GHSA-jmj2-9c5q-vw73), [GHSA-rgjp-p5j7-w36x](https://github.com/advisories/GHSA-rgjp-p5j7-w36x), [GHSA-98v3-7xjr-fg83](https://github.com/advisories/GHSA-98v3-7xjr-fg83) |
 | `cross-spawn` | `^7.0.6` | Command injection on Windows (spawning de batch files) | critical | [GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m) |
 | `handlebars` | `^4.7.8` | JavaScript injection (bypass de own-property check) | critical | [GHSA-p8wg-vrv2-v86f](https://github.com/advisories/GHSA-p8wg-vrv2-v86f) |
-| `undici` | `^7.0.0` | DoS (renegociación TLS, handshake HTTP/2, content-encodings) | high | [GHSA-qrxm-fqhp-jwvm](https://github.com/advisories/GHSA-qrxm-fqhp-jwvm), [GHSA-qq8j-7v2v-3rwp](https://github.com/advisories/GHSA-qq8j-7v2v-3rwp) |
+| `undici` | `^7.0.0` | DoS (renegociación TLS, handshake HTTP/2) | high | [GHSA-qrxm-fqhp-jwvm](https://github.com/advisories/GHSA-qrxm-fqhp-jwvm), [GHSA-qq8j-7v2v-3rwp](https://github.com/advisories/GHSA-qq8j-7v2v-3rwp) |
 | `brace-expansion` | `^2.0.2` | DoS vía recursión no acotada en brace groups anidados | high | [GHSA-qhr7-859c-m2p7](https://github.com/advisories/GHSA-qhr7-859c-m2p7) |
+
+> ⚠️ **Nota sobre `tar`**: el pin `^7.5.24` se queda en la línea 7.x, pero los
+> advisories citados (y el resto de alertas high/medium abiertas) se parchean solo
+> en `8.0.0` (última 7.x: 7.5.24; última global: 8.1.3). Este override remedia
+> únicamente GHSA-ph3c-p786-j4rp (parcheada en 7.5.24); el resto persistirá hasta
+> subir el override a `^8.x` en PR #296 — seguimiento diferido al próximo round.
 
 ### Monitoreo (sin override)
 
