@@ -306,7 +306,9 @@ function redactCredentialParams(rawParams: string): string {
     return REDACTED;
   }
   const params = new URLSearchParams(rawParams);
-  for (const name of [...params.keys()]) {
+  // Setting an existing key replaces its value without adding keys, so the
+  // live key iterator cannot grow during this loop.
+  for (const name of params.keys()) {
     if (CREDENTIAL_PARAM.test(name)) {
       params.set(name, REDACTED);
     }
