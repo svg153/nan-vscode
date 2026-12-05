@@ -80,7 +80,6 @@ export function buildAccountItems(
           ? lastError.message
           : "Not loaded yet. Configure an API key (gear button) or press refresh.",
       },
-      ...errorRow.slice(1),
     ];
   }
   const report = snapshot.report;
