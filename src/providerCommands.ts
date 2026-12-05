@@ -4,6 +4,7 @@ import { diagnostic } from "./diagnostics";
 import { errorMessage, isAbortError } from "./errors";
 import { effortOverrides, profileSettings } from "./extensionSettings";
 import { HttpEndpointConsentDeniedError } from "./httpEndpointGuard";
+import { COMPLETION_PAUSED_KEY } from "./completionToggle";
 import { currentCompletionModel, setCompletionModel } from "./modelCommands";
 import { manageProfiles } from "./profileCommands";
 import { assignModelProfile, clearModelAssignment } from "./profileAssignments";
@@ -16,6 +17,7 @@ type ProviderAction =
   | "validate"
   | "clear"
   | "completionModel"
+  | "toggleCompletions"
   | "profiles"
   | "assign"
   | "unassign"
@@ -31,6 +33,8 @@ export async function manageProvider(
   context: vscode.ExtensionContext,
   provider: NanChatModelProvider,
   onKeyChanged?: () => Promise<void>,
+  onToggleCompletions?: () => Promise<void>,
+  onCompletionModelSet?: () => void,
 ): Promise<void> {
   const settings = profileSettings();
   const activeProfile = resolveActiveProfile(settings);
@@ -39,6 +43,7 @@ export async function manageProvider(
   const scope = credentialScope(activeProfile);
   const assignments = Object.keys(effortOverrides()).filter((key) => parseProfileModelAssignment(key) !== undefined);
   const completionModel = currentCompletionModel();
+  const completionPaused = context.globalState.get<boolean>(COMPLETION_PAUSED_KEY, false) === true;
 
   const items: Array<vscode.QuickPickItem & { action?: ProviderAction }> = [
     {
@@ -67,6 +72,17 @@ export async function manageProvider(
       label: "$(edit) Set inline completion model",
       description: completionModel ? `Current: ${completionModel}` : "Off",
       action: "completionModel",
+    },
+    {
+      label: completionPaused
+        ? "$(play) Resume inline completions"
+        : "$(pause) Pause inline completions",
+      description: completionModel
+        ? completionPaused
+          ? "Paused; the model is kept"
+          : "Keeps the model for a quick resume"
+        : "Off",
+      action: "toggleCompletions",
     },
     { kind: vscode.QuickPickItemKind.Separator, label: "Profiles" },
     {
@@ -174,7 +190,12 @@ export async function manageProvider(
       );
       return;
     case "completionModel":
-      await setCompletionModel(provider);
+      await setCompletionModel(provider, onCompletionModelSet);
+      return;
+    case "toggleCompletions":
+      if (onToggleCompletions) {
+        await onToggleCompletions();
+      }
       return;
     case "profiles":
       await manageProfiles(context, provider, onKeyChanged);

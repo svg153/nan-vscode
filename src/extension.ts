@@ -5,10 +5,12 @@ import { configureDiagnosticFile, diagnostic } from "./diagnostics";
 import { copyDiagnostics, detectHostVendorConflict, showDiagnostics } from "./diagnosticsCommands";
 import { errorMessage, isAbortError } from "./errors";
 import { profileSettings } from "./extensionSettings";
+import { CompletionStatusBar } from "./completionStatusBar";
+import { COMPLETION_PAUSED_KEY, resolveInlineRegistration } from "./completionToggle";
 import { FAILOVER_SETTING, FAILOVER_WARNING, failoverWarningPending } from "./failover";
 import { HttpEndpointGuard } from "./httpEndpointGuard";
 import { NanInlineCompletionProvider } from "./inlineCompletionProvider";
-import { setCompletionModel, setModelReasoningEffort, showAvailableModels } from "./modelCommands";
+import { setCompletionModel, setModelReasoningEffort, showAvailableModels, toggleInlineCompletions } from "./modelCommands";
 import { DEFAULT_MAX_PARALLEL_REQUESTS, SlotQueueRegistry, resolveMaxParallelRequests } from "./openai/slotQueue";
 import { switchActiveProfile } from "./profileCommands";
 import { manageProvider, testConnection } from "./providerCommands";
@@ -97,6 +99,7 @@ export function activate(context: vscode.ExtensionContext): {
     };
   }, endpointGuard);
   const usage = new UsageTracker(context.globalState, account);
+  const completionStatus = new CompletionStatusBar(context.globalState);
   diagnostic("activate.usageTracker.created");
   // One set of slots per API key, shared by chat and inline completions so the
   // gateway's per-key concurrency limit holds across both paths.
@@ -129,6 +132,7 @@ export function activate(context: vscode.ExtensionContext): {
     endpointGuard,
     slotQueues,
     usage,
+    () => context.globalState.get<boolean>(COMPLETION_PAUSED_KEY, false) === true,
   );
   const registerInlineCompletions = (selector: vscode.DocumentSelector): vscode.Disposable => {
     inlineRegistrationSelector = selector;
@@ -137,13 +141,28 @@ export function activate(context: vscode.ExtensionContext): {
   let inlineRegistration: vscode.Disposable | undefined;
   const syncInlineCompletions = (): void => {
     const model = vscode.workspace.getConfiguration("nanBuilders").get<string>("completionModel", "").trim();
-    if (model && !inlineRegistration) {
-      inlineRegistration = registerInlineCompletions([{ scheme: "file" }]);
-    } else if (!model && inlineRegistration) {
+    const paused = context.globalState.get<boolean>(COMPLETION_PAUSED_KEY, false) === true;
+    if (resolveInlineRegistration(model, paused) === "register") {
+      if (!inlineRegistration) {
+        inlineRegistration = registerInlineCompletions([{ scheme: "file" }]);
+      }
+    } else if (inlineRegistration) {
       inlineRegistration.dispose();
       inlineRegistration = undefined;
       inlineRegistrationSelector = undefined;
     }
+    // The pause flag lives in globalState, which has no change event: refresh
+    // the status bar here so toggle and model-selection keep it in sync (#235).
+    completionStatus.refresh();
+  };
+  /**
+   * Choosing a completion model is intent to have completions on, so clear a
+   * stale paused flag and resync before the success message claims completions
+   * are running.
+   */
+  const resumeInlineCompletions = (): void => {
+    void context.globalState.update(COMPLETION_PAUSED_KEY, false);
+    syncInlineCompletions();
   };
   const inlineRegistrationCleanup: vscode.Disposable = {
     dispose: () => {
@@ -221,10 +240,18 @@ export function activate(context: vscode.ExtensionContext): {
   warnFailoverOnce();
   context.subscriptions.push(
     usage,
+    completionStatus,
     provider,
     inlineRegistrationCleanup,
+    vscode.window.onDidChangeActiveTextEditor(() => completionStatus.refresh()),
+    vscode.workspace.onDidOpenTextDocument(() => completionStatus.refresh()),
+    vscode.workspace.onDidRenameFiles(() => completionStatus.refresh()),
     vscode.lm.registerLanguageModelChatProvider(PROVIDER_VENDOR, provider),
-    vscode.commands.registerCommand("nanBuilders.manage", () => manageProvider(context, provider, refreshAccountUsage)),
+    vscode.commands.registerCommand("nanBuilders.manage", () =>
+      manageProvider(context, provider, refreshAccountUsage, () =>
+        toggleInlineCompletions(context.globalState, syncInlineCompletions), resumeInlineCompletions,
+      ),
+    ),
     vscode.commands.registerCommand("nanBuilders.refreshModels", async () => {
       provider.refresh();
       vscode.window.showInformationMessage("NaN Builders model list refreshed.");
@@ -236,19 +263,27 @@ export function activate(context: vscode.ExtensionContext): {
     ),
     vscode.commands.registerCommand("nanBuilders.copyDiagnostics", () => copyDiagnostics(context, provider)),
     vscode.commands.registerCommand("nanBuilders.setReasoningEffort", () => setModelReasoningEffort(provider)),
-    vscode.commands.registerCommand("nanBuilders.setCompletionModel", () => setCompletionModel(provider)),
+    vscode.commands.registerCommand("nanBuilders.setCompletionModel", () =>
+      setCompletionModel(provider, resumeInlineCompletions),
+    ),
+    vscode.commands.registerCommand("nanBuilders.toggleInlineCompletions", () =>
+      toggleInlineCompletions(context.globalState, syncInlineCompletions),
+    ),
     vscode.commands.registerCommand("nanBuilders.switchProfile", () =>
       switchActiveProfile(provider, () => refreshAccountUsage({ force: true })),
     ),
     vscode.commands.registerCommand("nanBuilders.showUsage", () =>
       showUsagePicker(account, usage, refreshAccountUsage, () =>
-        manageProvider(context, provider, refreshAccountUsage),
+        manageProvider(context, provider, refreshAccountUsage, () =>
+          toggleInlineCompletions(context.globalState, syncInlineCompletions), resumeInlineCompletions,
+        ),
       ),
     ),
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration("nanBuilders")) {
         provider.refresh();
         usage.refreshVisibility();
+        completionStatus.refresh();
       }
       if (event.affectsConfiguration("nanBuilders.completionModel")) {
         syncInlineCompletions();
