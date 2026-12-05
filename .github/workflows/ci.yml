@@ -35,6 +35,7 @@ jobs:
       - run: npm ci
       - name: Audit dependencies (advisories are non-blocking)
         run: npm run audit:dependencies
+      - run: npm run lint
       # `npm run check` would run the unit suite twice in CI (standalone, then
       # again under c8 via test:coverage) and recompile for the Insiders step.
       # Run the non-unit gates directly; test:coverage owns the unit-test gate
