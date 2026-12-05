@@ -46,6 +46,21 @@ test("remoteHttpEndpoint omits credentials, query, fragments, and trailing slash
   );
 });
 
+// Canonical loopback set kept aligned with the plugin classifier
+// (com.github.copilot/extensions/nan-builders/lib/loopback.mjs). See
+// docs/DECISIONS.md, D-269. Any drift here breaks the plugin/extension
+// consistency test in loopback.test.mjs.
+test("remoteHttpEndpoint trusts the full canonical loopback set", () => {
+  for (const endpoint of [
+    "http://127.0.0.2:8787/v1",
+    "http://127.255.255.254:8787/v1",
+    "http://sub.svc.localhost:8787/v1",
+    "http://[::ffff:127.5.5.5]:8787/v1",
+  ]) {
+    assert.equal(remoteHttpEndpoint(endpoint), undefined, endpoint);
+  }
+});
+
 test("HttpEndpointGuard remembers approval and de-duplicates concurrent prompts", async () => {
   let promptCount = 0;
   let resolvePrompt!: (approved: boolean) => void;
