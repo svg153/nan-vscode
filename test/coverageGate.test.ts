@@ -12,17 +12,17 @@ test("coverage gate accepts the baseline and rejects a lower report", () => {
   const passingSummary = join(tmpdir(), `coverage-summary-${randomUUID()}.json`);
   const failingSummary = join(tmpdir(), `coverage-summary-${randomUUID()}.json`);
 
-  writeFileSync(passingSummary, JSON.stringify({ total: { lines: { total: 10_000, covered: 5_899 } } }));
-  writeFileSync(failingSummary, JSON.stringify({ total: { lines: { total: 10_000, covered: 5_898 } } }));
+  writeFileSync(passingSummary, JSON.stringify({ total: { lines: { total: 10_000, covered: 8_000 } } }));
+  writeFileSync(failingSummary, JSON.stringify({ total: { lines: { total: 10_000, covered: 7_999 } } }));
 
   try {
     const passing = spawnSync(process.execPath, [gateScript, passingSummary], { encoding: "utf8" });
     assert.equal(passing.status, 0, passing.stderr);
-    assert.match(passing.stdout, /58\.9900% \(minimum 58\.99%\)/);
+    assert.match(passing.stdout, /80\.0000% \(minimum 80\.00%\)/);
 
     const failing = spawnSync(process.execPath, [gateScript, failingSummary], { encoding: "utf8" });
     assert.equal(failing.status, 1, failing.stderr);
-    assert.match(failing.stderr, /measured 58\.9800%, required 58\.99%/);
+    assert.match(failing.stderr, /measured 79\.9900%, required 80\.00%/);
   } finally {
     unlinkSync(passingSummary);
     unlinkSync(failingSummary);

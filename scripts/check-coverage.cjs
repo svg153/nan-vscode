@@ -1,7 +1,7 @@
 const { readFileSync } = require("node:fs");
 const { resolve } = require("node:path");
 
-const minimumLineCoverage = 58.99;
+const minimumLineCoverage = 80;
 const summaryPath = process.argv[2]
   ? resolve(process.argv[2])
   : resolve(__dirname, "..", "coverage", "coverage-summary.json");
