@@ -8,6 +8,7 @@ import {
 import { buildProfilePickItems, profileFromPick } from "./profilePicker";
 import {
   addProfileInput,
+  addProfileKeyInput,
   buildProfileActionItems,
   buildProfileMenuItems,
   collectAssignedModelIds,
@@ -115,7 +116,7 @@ async function addProfile(
   if (!profileId) {
     return;
   }
-  const keyInput = profileKeyInput(profileId);
+  const keyInput = addProfileKeyInput(profileId);
   const key = await vscode.window.showInputBox({
     title: keyInput.title,
     prompt: keyInput.prompt,

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   addProfileInput,
+  addProfileKeyInput,
   buildProfileActionItems,
   buildProfileMenuItems,
   collectAssignedModelIds,
@@ -100,4 +101,6 @@ test("input prompts describe the profile flows", () => {
   assert.match(profileKeyInput("w").prompt, /stored in VS Code SecretStorage/);
   assert.equal(addProfileInput().title, "NaN Builders: add profile");
   assert.match(addProfileInput().prompt, /up to 32 characters/);
+  assert.equal(addProfileKeyInput("w").title, 'NaN Builders: API key for profile "w"');
+  assert.match(addProfileKeyInput("w").prompt, /never written to settings/);
 });
