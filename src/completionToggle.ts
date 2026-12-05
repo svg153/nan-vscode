@@ -54,3 +54,12 @@ export function decideInlineCompletionToggle(paused: boolean, completionModel: s
 export function resolveInlineRegistration(completionModel: string, paused: boolean): "register" | "unregister" {
   return completionModel.trim() && !paused ? "register" : "unregister";
 }
+
+/**
+ * Whether selecting a completion model should clear the paused flag: choosing
+ * a model (even re-selecting the current one) is intent to have completions
+ * on, so a stale pause must not silently swallow the selection.
+ */
+export function resumeOnModelSelection(nextCompletionModel: string): boolean {
+  return nextCompletionModel.trim() !== "";
+}

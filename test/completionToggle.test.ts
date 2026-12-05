@@ -6,6 +6,7 @@ import {
   SET_COMPLETION_MODEL_COMMAND,
   decideInlineCompletionToggle,
   resolveInlineRegistration,
+  resumeOnModelSelection,
 } from "../src/completionToggle";
 
 test("paused flag flips to paused when a model is configured", () => {
@@ -49,4 +50,13 @@ test("paused completions send no requests even with the model kept", () => {
 
 test("pause state key is a stable globalState key", () => {
   assert.equal(COMPLETION_PAUSED_KEY, "nanBuilders.inlineCompletionsPaused");
+});
+
+test("selecting a model resumes completions even when paused", () => {
+  // Setting a model (or re-selecting the current one) clears a stale pause so
+  // the "now use X" message is not lying while the provider is unregistered.
+  assert.equal(resumeOnModelSelection("gpt-5.3-codex"), true);
+  assert.equal(resumeOnModelSelection("  gpt-5.3-codex  "), true);
+  assert.equal(resumeOnModelSelection(""), false);
+  assert.equal(resumeOnModelSelection("   "), false);
 });

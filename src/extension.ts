@@ -9,6 +9,7 @@ import {
   SET_COMPLETION_MODEL_COMMAND,
   decideInlineCompletionToggle,
   resolveInlineRegistration,
+  resumeOnModelSelection,
 } from "./completionToggle";
 import { buildAvailableModelPickItems, type AvailableModelOption } from "./availableModelPicker";
 import { buildProfilePickItems, profileFromPick } from "./profilePicker";
@@ -223,6 +224,7 @@ export function activate(context: vscode.ExtensionContext): {
     endpointGuard,
     slotQueues,
     usage,
+    () => context.globalState.get<boolean>(COMPLETION_PAUSED_KEY, false) === true,
   );
   const registerInlineCompletions = (selector: vscode.DocumentSelector): vscode.Disposable => {
     inlineRegistrationSelector = selector;
@@ -241,6 +243,15 @@ export function activate(context: vscode.ExtensionContext): {
       inlineRegistration = undefined;
       inlineRegistrationSelector = undefined;
     }
+  };
+  /**
+   * Choosing a completion model is intent to have completions on, so clear a
+   * stale paused flag and resync before the success message claims completions
+   * are running.
+   */
+  const resumeInlineCompletions = (): void => {
+    void context.globalState.update(COMPLETION_PAUSED_KEY, false);
+    syncInlineCompletions();
   };
   const inlineRegistrationCleanup: vscode.Disposable = {
     dispose: () => {
@@ -323,7 +334,7 @@ export function activate(context: vscode.ExtensionContext): {
     vscode.lm.registerLanguageModelChatProvider(PROVIDER_VENDOR, provider),
     vscode.commands.registerCommand("nanBuilders.manage", () =>
       manageProvider(context, provider, refreshAccountUsage, () =>
-        toggleInlineCompletions(context.globalState, syncInlineCompletions),
+        toggleInlineCompletions(context.globalState, syncInlineCompletions), resumeInlineCompletions,
       ),
     ),
     vscode.commands.registerCommand("nanBuilders.refreshModels", async () => {
@@ -337,7 +348,9 @@ export function activate(context: vscode.ExtensionContext): {
     ),
     vscode.commands.registerCommand("nanBuilders.copyDiagnostics", () => copyDiagnostics(context, provider)),
     vscode.commands.registerCommand("nanBuilders.setReasoningEffort", () => setModelReasoningEffort(provider)),
-    vscode.commands.registerCommand("nanBuilders.setCompletionModel", () => setCompletionModel(provider)),
+    vscode.commands.registerCommand("nanBuilders.setCompletionModel", () =>
+      setCompletionModel(provider, resumeInlineCompletions),
+    ),
     vscode.commands.registerCommand("nanBuilders.toggleInlineCompletions", () =>
       toggleInlineCompletions(context.globalState, syncInlineCompletions),
     ),
@@ -381,7 +394,7 @@ export function activate(context: vscode.ExtensionContext): {
         if (icon === "gear") {
           picker.hide();
           await manageProvider(context, provider, refreshAccountUsage, () =>
-            toggleInlineCompletions(context.globalState, syncInlineCompletions),
+            toggleInlineCompletions(context.globalState, syncInlineCompletions), resumeInlineCompletions,
           );
           return;
         }
@@ -586,7 +599,11 @@ async function setModelReasoningEffort(provider: NanChatModelProvider): Promise<
  * `nanBuilders.completionModel` to turn the feature off. The existing setting
  * listener registers or disposes the inline provider.
  */
-async function setCompletionModel(provider: NanChatModelProvider): Promise<void> {
+async function setCompletionModel(
+  provider: NanChatModelProvider,
+  /** Clears a stale pause and resyncs when a non-empty model is selected. */
+  onModelSelected?: () => void,
+): Promise<void> {
   const cancellation = new vscode.CancellationTokenSource();
   // A failure recorded by an earlier command must not veto a warm cache, so
   // only a failure produced by this discovery call blocks the picker.
@@ -620,12 +637,20 @@ async function setCompletionModel(provider: NanChatModelProvider): Promise<void>
     return;
   }
   if (next === current) {
+    if (resumeOnModelSelection(next)) {
+      onModelSelected?.();
+    }
     vscode.window.showInformationMessage(
       next
         ? `NaN Builders: inline completions already use ${next}.`
         : "NaN Builders: inline completions are already disabled.",
     );
     return;
+  }
+  if (resumeOnModelSelection(next)) {
+    // Clear the pause before the settings write so the config listener reads
+    // the cleared flag and registers the provider.
+    onModelSelected?.();
   }
   await configuration.update("completionModel", next, vscode.ConfigurationTarget.Global);
   vscode.window.showInformationMessage(
@@ -774,6 +799,7 @@ async function manageProvider(
   provider: NanChatModelProvider,
   onKeyChanged?: () => Promise<void>,
   onToggleCompletions?: () => Promise<void>,
+  onCompletionModelSet?: () => void,
 ): Promise<void> {
   const settings = profileSettings();
   const activeProfile = resolveActiveProfile(settings);
@@ -929,7 +955,7 @@ async function manageProvider(
       );
       return;
     case "completionModel":
-      await setCompletionModel(provider);
+      await setCompletionModel(provider, onCompletionModelSet);
       return;
     case "toggleCompletions":
       if (onToggleCompletions) {
