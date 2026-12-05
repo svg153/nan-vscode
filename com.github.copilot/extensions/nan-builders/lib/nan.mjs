@@ -4,6 +4,8 @@
 //   <= 30 req/min), POST /v1/chat/completions.
 // - Never logs or echoes the API key; error messages are redacted.
 
+import { isLoopbackHost } from "./loopback.mjs";
+
 export const DEFAULT_BASE_URL = "https://api.nan.builders/v1";
 export const USAGE_WINDOW_MAX_DAYS = 90;
 const USAGE_PAGE_LIMIT = 500;
@@ -57,8 +59,7 @@ export function classifyBaseUrl(url) {
   }
   if (parsed.protocol === "http:") {
     const host = parsed.hostname.toLowerCase();
-    const loopback = host === "localhost" || host === "127.0.0.1" || host === "[::1]" || host === "::1";
-    return loopback ? "http-loopback" : "http-insecure";
+    return isLoopbackHost(host) ? "http-loopback" : "http-insecure";
   }
   return "invalid";
 }
