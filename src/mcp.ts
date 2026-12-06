@@ -330,6 +330,10 @@ export function createMcpServerDefinitionProvider(
   // again on the next resolve.
   const loadTrusted = (): Set<string> => new Set(readTrustList(deps.trust));
 
+  // Server labels already reported for the unwired-secret-store audit event;
+  // bounded by the number of distinct labels in the session (#401).
+  const secretStoreMissingAudited = new Set<string>();
+
   const persistTrust = async (endpoint: string): Promise<void> => {
     const trusted = loadTrusted();
     trusted.add(endpoint);
@@ -345,9 +349,11 @@ export function createMcpServerDefinitionProvider(
       // Back-compat path: `${secret:<name>}` placeholders pass through unresolved
       // when no SecretStorage store is wired. Make that discoverable via the audit
       // sink (names and values are never included) so users can see why a reference
-      // did not resolve (#377).
+      // did not resolve (#377). Deduped to one event per server label per session
+      // so a chatty provider cannot spam the sink (#401).
       const references = countSecretReferences(record);
-      if (references > 0) {
+      if (references > 0 && !secretStoreMissingAudited.has(label)) {
+        secretStoreMissingAudited.add(label);
         deps.audit?.("mcp.resolve.secretStoreMissing", { server: label, references });
       }
       return record;
