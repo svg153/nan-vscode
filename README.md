@@ -238,7 +238,7 @@ Account-wide usage details:
 - Errors never clear the last good snapshot; they are reported in the tooltip and command output.
 - The shipped account-usage decision and its remaining deferrals are recorded in [Implementation decisions](https://github.com/svg153/nan-vscode/blob/main/docs/DECISIONS.md); the manual checks live in the [Validation checklist](https://github.com/svg153/nan-vscode/blob/main/docs/VALIDATION.md).
 
-Local usage remains available regardless of the API: **NaN Builders: Show Usage** also shows per-model daily aggregates (UTC days) retained locally for 30 days (up to 1,000 model/day records); use **Clear local history** in that dialog to remove them. Only counts and model IDs are stored in VS Code extension storage—never prompts, completions, API keys, or request payloads.
+Local usage remains available regardless of the API: **NaN Builders: Show Usage** also shows per-model daily aggregates (UTC days) retained locally for 30 days (up to 1,000 model/day records); use **Clear local history** in that dialog, or run **NaN Builders: Clear Local Usage History** from the Command Palette, to remove them. The palette command asks for a modal confirmation before clearing, reports when there is nothing to clear, and refreshes the usage views afterwards. Only counts and model IDs are stored in VS Code extension storage—never prompts, completions, API keys, or request payloads.
 
 VS Code does not expose a documented usage-reporting callback for third-party chat providers, so local counts only cover chat turns where the API returned OpenAI-compatible streaming usage metadata and inline completion requests whose response carried a `usage` object.
 

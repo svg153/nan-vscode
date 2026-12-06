@@ -46,6 +46,7 @@ import {
   type UsageLink,
 } from "./usagePresentation";
 import { UsageTracker } from "./usageTracker";
+import { clearLocalUsageHistory } from "./clearUsageCommand";
 import { FAILOVER_SETTING, FAILOVER_WARNING, failoverWarningPending } from "./failover";
 import {
   MANAGE_PROVIDER_ACTION,
@@ -382,6 +383,24 @@ export function activate(context: vscode.ExtensionContext): {
       });
       picker.onDidHide(() => picker.dispose());
       picker.show();
+    }),
+    vscode.commands.registerCommand("nanBuilders.clearUsageHistory", async () => {
+      await clearLocalUsageHistory({
+        hasHistory: () => usage.hasHistory(),
+        clearHistory: () => usage.clearHistory(),
+        confirmClear: async () =>
+          (await vscode.window.showWarningMessage(
+            "Clear NaN Builders local usage history? This cannot be undone.",
+            { modal: true },
+            "Clear History",
+          )) === "Clear History",
+        report: (message) => {
+          void vscode.window.showInformationMessage(message);
+        },
+        reportError: (message) => {
+          void vscode.window.showErrorMessage(message);
+        },
+      });
     }),
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration("nanBuilders")) {

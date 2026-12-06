@@ -40,6 +40,7 @@
     "onCommand:nanBuilders.manage",
     "onCommand:nanBuilders.refreshModels",
     "onCommand:nanBuilders.showUsage",
+    "onCommand:nanBuilders.clearUsageHistory",
     "onCommand:nanBuilders.showModels",
     "onCommand:nanBuilders.testConnection",
     "onCommand:nanBuilders.showDiagnostics",
@@ -105,6 +106,11 @@
         "command": "nanBuilders.showUsage",
         "category": "NaN Builders",
         "title": "Show Usage"
+      },
+      {
+        "command": "nanBuilders.clearUsageHistory",
+        "category": "NaN Builders",
+        "title": "Clear Local Usage History"
       },
       {
         "command": "nanBuilders.showModels",
