@@ -147,13 +147,11 @@
       },
       {
         "command": "nanBuilders.showStatus",
-        "key": "ctrl+alt+s",
-        "when": "true"
+        "key": "ctrl+alt+s"
       },
       {
         "command": "nanBuilders.showDiagnostics",
-        "key": "ctrl+alt+d",
-        "when": "true"
+        "key": "ctrl+alt+d"
       }
     ],
     "configuration": {
