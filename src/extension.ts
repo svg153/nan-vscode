@@ -7,7 +7,7 @@ import { buildCompletionModelPickItems, completionModelFromPick } from "./comple
 import { buildAvailableModelPickItems, type AvailableModelOption } from "./availableModelPicker";
 import { buildProfilePickItems, profileFromPick } from "./profilePicker";
 import { NanChatModelProvider, ModelDiscoveryError } from "./provider";
-import { formatConversationMarkdown } from "./conversationExport";
+import { formatConversationHtml, formatConversationMarkdown } from "./conversationExport";
 import { collectDiagnostics, DIAGNOSTICS_COPIED_MESSAGE, formatClipboardReport, formatConnectionOk, formatConnectionWarning, selectHostModels, type DiagnosticsInput } from "./providerDiagnostics";
 import {
   AUTO_EFFORT,
@@ -400,6 +400,24 @@ export function activate(context: vscode.ExtensionContext): {
               return;
             }
             await vscode.workspace.fs.writeFile(uri, Buffer.from(markdown, "utf-8"));
+            vscode.window.showInformationMessage(`Conversation exported to ${uri.fsPath}`);
+          }),
+          vscode.commands.registerCommand("nanBuilders.exportConversationHtml", async () => {
+            const snapshot = provider.getLatestConversation();
+            if (!snapshot) {
+              vscode.window.showWarningMessage("No conversation to export yet. Start a chat first.");
+              return;
+            }
+            const html = formatConversationHtml(snapshot);
+            const uri = await vscode.window.showSaveDialog({
+              defaultUri: vscode.Uri.file(`conversation-${Date.now()}.html`),
+              filters: { HTML: ["html"] },
+              saveLabel: "Export",
+            });
+            if (!uri) {
+              return;
+            }
+            await vscode.workspace.fs.writeFile(uri, Buffer.from(html, "utf-8"));
             vscode.window.showInformationMessage(`Conversation exported to ${uri.fsPath}`);
           }),
     vscode.workspace.onDidChangeConfiguration((event) => {
