@@ -56,10 +56,18 @@ test("redactSensitive removes secret-adjacent key=value pairs (#396)", () => {
   assert.equal(redactSensitive("token=mytoken"), "token=[REDACTED]");
 });
 
+test("redactSensitive removes JSON-quoted secret pairs (#396)", () => {
+  assert.equal(redactSensitive('{"client_secret": "abc123"}'), '{"client_secret=[REDACTED]"}');
+  assert.equal(redactSensitive('{"token": "opaque123"}'), '{"token=[REDACTED]"}');
+  assert.equal(redactSensitive('access_token=opaque123'), "access_token=[REDACTED]");
+});
+
 test("redactSensitive leaves ordinary prose unchanged (#396)", () => {
   const input =
     "We discuss tokenization, secrets management, and API design without pasting credentials.";
   assert.equal(redactSensitive(input), input);
+  assert.equal(redactSensitive("The secret: do not tell anyone"), "The secret: do not tell anyone");
+  assert.equal(redactSensitive("Latency token: 500ms"), "Latency token: 500ms");
 });
 
 test("redactSensitive removes GitHub tokens (ghp_ and github_pat_)", () => {
