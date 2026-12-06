@@ -22,6 +22,16 @@ export function redactSensitive(text: string): string {
   let redacted = text;
   // OpenAI-style keys: sk-[a-zA-Z0-9]{20,}
   redacted = redacted.replace(/sk-[a-zA-Z0-9_-]{20,}/g, "[REDACTED_API_KEY]");
+  // GitHub tokens: classic (ghp_, gho_, ghu_, ghs_, ghr_) and fine-grained (github_pat_)
+  redacted = redacted.replace(/\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b/g, "[REDACTED_TOKEN]");
+  redacted = redacted.replace(/\bgithub_pat_[A-Za-z0-9_]{20,}\b/g, "[REDACTED_TOKEN]");
+  // GitLab personal access tokens
+  redacted = redacted.replace(/\bglpat-[A-Za-z0-9_-]{20,}\b/g, "[REDACTED_TOKEN]");
+  // JWTs: eyJ<header>.<payload>.<signature> (three dot-separated segments)
+  redacted = redacted.replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, "[REDACTED_TOKEN]");
+  // Base64-shaped secrets: long runs containing +, / or = padding. Pure
+  // alphanumeric 40+ runs are covered by the generic rule below.
+  redacted = redacted.replace(/(?=[A-Za-z0-9+/]*[+/=])[A-Za-z0-9+/]{40,}={0,2}/g, "[REDACTED_TOKEN]");
   // Generic long alphanumeric strings that look like keys (40+ chars)
   redacted = redacted.replace(/\b[a-zA-Z0-9]{40,}\b/g, "[REDACTED_TOKEN]");
   // Bearer tokens
