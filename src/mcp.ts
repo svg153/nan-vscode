@@ -300,7 +300,18 @@ export function createMcpServerDefinitionProvider(
     label: string,
     record: Record<string, V> | undefined,
   ): Promise<Record<string, V> | undefined> => {
-    if (!deps.secrets || countSecretReferences(record) === 0) {
+    if (!deps.secrets) {
+      // Back-compat path: `${secret:<name>}` placeholders pass through unresolved
+      // when no SecretStorage store is wired. Make that discoverable via the audit
+      // sink (names and values are never included) so users can see why a reference
+      // did not resolve (#377).
+      const references = countSecretReferences(record);
+      if (references > 0) {
+        deps.audit?.("mcp.resolve.secretStoreMissing", { server: label, references });
+      }
+      return record;
+    }
+    if (countSecretReferences(record) === 0) {
       return record;
     }
     try {
@@ -313,7 +324,7 @@ export function createMcpServerDefinitionProvider(
     }
   };
 
-  const confirmRemoteHttpServer = async (label: string, endpoint: string): Promise<void> => {
+  const runRemoteHttpConsent = async (label: string, endpoint: string): Promise<void> => {
     if (loadTrusted().has(endpoint)) {
       return;
     }
@@ -326,6 +337,21 @@ export function createMcpServerDefinitionProvider(
     }
     await persistTrust(endpoint);
     deps.audit?.("mcp.consent.granted", { server: label, endpoint });
+  };
+
+  const pendingConsents = new Map<string, Promise<void>>();
+
+  // In-flight dedup per endpoint, parity with HttpEndpointGuard.confirmOnce (#377):
+  // two concurrent resolves of the same untrusted endpoint share one modal prompt.
+  const confirmRemoteHttpServer = (label: string, endpoint: string): Promise<void> => {
+    const pending = pendingConsents.get(endpoint);
+    if (pending) {
+      return pending;
+    }
+    const confirmation = runRemoteHttpConsent(label, endpoint);
+    pendingConsents.set(endpoint, confirmation);
+    void confirmation.catch(() => undefined).finally(() => pendingConsents.delete(endpoint));
+    return confirmation;
   };
 
   return {

@@ -452,6 +452,57 @@ test("remote http servers require consent once and persist the trusted endpoint"
   }
 });
 
+test("concurrent resolves for the same untrusted endpoint share a single consent prompt", async () => {
+  resetSettings();
+  const trust = new FakeTrustStore();
+  let prompts = 0;
+  const provider = mcp.createMcpServerDefinitionProvider({
+    trust,
+    confirmHttpServer: async () => {
+      prompts += 1;
+      // Hold the prompt open so the second resolve arrives while it is in flight.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return true;
+    },
+  });
+  try {
+    const server = httpServerDefinition("https://example.com/mcp");
+    const results = await Promise.all([
+      provider.resolveMcpServerDefinition?.(server as unknown as import("vscode").McpServerDefinition, undefined as never),
+      provider.resolveMcpServerDefinition?.(server as unknown as import("vscode").McpServerDefinition, undefined as never),
+    ]);
+    assert.equal(prompts, 1);
+    assert.equal(results[0], results[1]);
+    assert.deepEqual(trust.data.get(mcp.TRUSTED_SERVERS_KEY), ["https://example.com/mcp"]);
+  } finally {
+    provider.dispose();
+  }
+});
+
+test("unresolved secret placeholders are audited when no secret store is wired", async () => {
+  resetSettings();
+  const audit = createAuditSink();
+  const provider = mcp.createMcpServerDefinitionProvider({
+    confirmHttpServer: async () => true,
+    audit: audit.audit,
+  });
+  try {
+    const server = httpServerDefinition("https://example.com/mcp", { Authorization: `Bearer ${REFERENCE}apiToken}` });
+    const resolved = (await provider.resolveMcpServerDefinition?.(
+      server as unknown as import("vscode").McpServerDefinition,
+      undefined as never,
+    )) as FakeMcpHttpServerDefinition;
+    // Back-compat: the placeholder passes through unresolved...
+    assert.equal(resolved.headers.Authorization, `Bearer ${REFERENCE}apiToken}`);
+    // ...but the audit sink reports it as a diagnostic (count only, no values).
+    assert.ok(audit.entries.some(([event, details]) => event === "mcp.resolve.secretStoreMissing" && details?.references === 1));
+    assert.ok(!audit.blob().includes(REFERENCE));
+    assert.ok(!audit.blob().includes("apiToken"));
+  } finally {
+    provider.dispose();
+  }
+});
+
 test("denied consent rejects the resolve and is never persisted", async () => {
   resetSettings();
   const trust = new FakeTrustStore();
