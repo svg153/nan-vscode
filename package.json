@@ -284,6 +284,13 @@
                                     "type": "string",
                                     "default": "",
                                     "description": "Directory where exported conversation Markdown files are stored, searched by NaN Builders: Search Exported Conversations. Absolute paths (for example C:/exports or /home/user/exports) are matched as a path prefix; a relative path matches that segment anywhere in the workspace file paths. Empty searches every Markdown file in the workspace."
+                                  },
+                                  "nanBuilders.exportSearchFileCapKb": {
+                                    "type": "number",
+                                    "default": 64,
+                                    "minimum": 1,
+                                    "maximum": 10240,
+                                    "description": "Maximum kilobytes read from each exported conversation Markdown file when searching. Only the first part of each file is indexed, so large exports never block the search or bloat memory; the remaining content stays fully searchable through the file name and path. Lower it for very large export folders, raise it when matches live deep inside long files. Values outside 1-10240 fall back to the 64 KB default."
                 }
       }
     }
