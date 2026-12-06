@@ -18,6 +18,8 @@ npm run check
 npm run package
 ```
 
+`npm run check` runs headless-safe gates only (clean, compile, unit and extension tests) and passes on machines without VS Code Insiders. The Insiders integration is opt-in: run `npm run test:insiders` (or `npm run check:full` for `check` + Insiders) on a machine with VS Code Insiders installed. CI runs it as its own step.
+
 For interactive extension work, open the repository in VS Code and press `F5` to launch an Extension Development Host.
 
 CI publishes a lockfile-based dependency audit report with package, severity, dependency type, and installed path. Existing advisories are non-blocking while maintainers triage the baseline; see [`docs/DEPENDENCY-AUDIT.md`](docs/DEPENDENCY-AUDIT.md). Separately, the Dependency review workflow blocks PRs that **introduce new** vulnerable versions, and dependency updates themselves arrive through Renovate with supply-chain cooldowns (3/7/14 days by semver bump) plus npm's `min-release-age` guard on lockfile regeneration — see [`docs/agentic-pipeline.md`](docs/agentic-pipeline.md#dependency-updates--supply-chain).

@@ -11,7 +11,7 @@ npm run test:coverage
 npm run package
 ```
 
-Expected: TypeScript compilation, unit tests, and VSIX packaging all complete successfully. `npm run check` runs `clean → compile → test:unit → test:extension → test:insiders`.
+Expected: TypeScript compilation, unit tests, and VSIX packaging all complete successfully. `npm run check` runs `clean → compile → test:unit → test:extension` and passes on machines without VS Code Insiders. The Insiders integration is opt-in via `npm run test:insiders` or `npm run check:full` (= `check` + `test:insiders`).
 
 ## GitHub Actions pin updates
 
