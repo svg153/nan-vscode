@@ -625,6 +625,37 @@ test("unresolved secret placeholders are audited when no secret store is wired",
   }
 });
 
+test("secretStoreMissing audit is deduped to one event per server label (#401)", async () => {
+  resetSettings();
+  const audit = createAuditSink();
+  const provider = mcp.createMcpServerDefinitionProvider({
+    confirmHttpServer: async () => true,
+    audit: audit.audit,
+  });
+  try {
+    const server = httpServerDefinition("https://example.com/mcp", { Authorization: `Bearer ${REFERENCE}apiToken}` });
+    const resolve = () =>
+      provider.resolveMcpServerDefinition?.(server as unknown as import("vscode").McpServerDefinition, undefined as never);
+    // Repeated resolves of the same server with the store unwired...
+    await resolve();
+    await resolve();
+    await resolve();
+    const repeats = audit.entries.filter(([event]) => event === "mcp.resolve.secretStoreMissing");
+    assert.equal(repeats.length, 1);
+    // ...while a distinct label still reports its own single event.
+    const other = new FakeMcpHttpServerDefinition(
+      "Other API",
+      { scheme: "https", toString: () => "https://example.com/other" },
+      { Authorization: `Bearer ${REFERENCE}apiToken}` },
+    );
+    await provider.resolveMcpServerDefinition?.(other as unknown as import("vscode").McpServerDefinition, undefined as never);
+    const total = audit.entries.filter(([event]) => event === "mcp.resolve.secretStoreMissing");
+    assert.equal(total.length, 2);
+  } finally {
+    provider.dispose();
+  }
+});
+
 test("denied consent rejects the resolve and is never persisted", async () => {
   resetSettings();
   const trust = new FakeTrustStore();
