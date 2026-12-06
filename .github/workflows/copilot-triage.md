@@ -72,7 +72,10 @@ coding agent, which will open the implementation pull request in the cloud.
 
 ## Notes
 
-- The merge gate stays human: CI (`npm run check`, VS Code Insiders
-  integration) plus your approval of the Copilot code review. After approval,
-  enable auto-merge (squash) on the PR.
+- The merge gate stays human: CI (`npm run check` — clean, compile, unit,
+  extension, and VS Code Insiders integration tests, per `package.json`)
+  plus your approval of the Copilot code review. After approval, enable
+  auto-merge (squash) on the PR. (Note: #456 plans to decouple
+  `test:insiders` from `npm run check` and introduce `npm run check:full`;
+  update this note when that change lands.)
 - Compiled with `gh aw compile`; do not edit `copilot-triage.lock.yml` directly.
