@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import {
   Profiler,
   getModelStats,
@@ -128,6 +130,24 @@ test("Profiler persists an empty window after clear", () => {
   p.clear();
   const reloaded = new Profiler(memento);
   assert.equal(reloaded.getEntries().length, 0);
+});
+
+test("resetProfiler command is declared in the manifest and wired in activate", () => {
+  const manifest = JSON.parse(readFileSync(resolve(__dirname, "../../package.json"), "utf8")) as {
+    activationEvents?: string[];
+    contributes?: { commands?: { command: string; title: string }[] };
+  };
+  assert.ok(manifest.activationEvents?.includes("onCommand:nanBuilders.resetProfiler"));
+  const contribution = manifest.contributes?.commands?.find((c) => c.command === "nanBuilders.resetProfiler");
+  assert.ok(contribution, "resetProfiler must appear in contributes.commands");
+  assert.equal(contribution.title, "Reset Profiling Data");
+
+  const extensionSource = readFileSync(resolve(__dirname, "../../src/extension.ts"), "utf8");
+  assert.ok(
+    extensionSource.includes('registerCommand("nanBuilders.resetProfiler"'),
+    "extension.ts must register the resetProfiler command",
+  );
+  assert.ok(extensionSource.includes("profiler.clear()"), "resetProfiler must call Profiler.clear()");
 });
 
 test("parseProfileEntries drops malformed persisted entries", () => {
