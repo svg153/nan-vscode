@@ -41,7 +41,6 @@ interface VscodeHarness {
   registeredCommands: RegisteredCommand[];
   registeredProviders: RegisteredProvider[];
   statusBarItems: StatusBarItemMock[];
-  executedCommands: string[];
 }
 
 function disposable(): { dispose(): void } {
@@ -52,7 +51,6 @@ function createVscodeHarness(): VscodeHarness {
   const registeredCommands: RegisteredCommand[] = [];
   const registeredProviders: RegisteredProvider[] = [];
   const statusBarItems: StatusBarItemMock[] = [];
-  const executedCommands: string[] = [];
 
   class ThemeIcon {
     constructor(readonly id: string) {}
@@ -188,10 +186,7 @@ function createVscodeHarness(): VscodeHarness {
         registeredCommands.push({ id, handler });
         return disposable();
       },
-      executeCommand: async (id: string) => {
-        executedCommands.push(id);
-        return undefined;
-      },
+      executeCommand: async (_id: string) => undefined,
     },
     languages: {
       registerInlineCompletionItemProvider: (_selector: unknown, _provider: unknown) => disposable(),
@@ -213,7 +208,7 @@ function createVscodeHarness(): VscodeHarness {
     },
   };
 
-  return { vscode, registeredCommands, registeredProviders, statusBarItems, executedCommands };
+  return { vscode, registeredCommands, registeredProviders, statusBarItems };
 }
 
 type ResolveFilename = (request: string, parent: unknown, isMain?: boolean, options?: unknown) => string;
