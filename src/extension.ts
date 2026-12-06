@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { NAN_DASHBOARD_URL, NAN_DOCS_URL, PROVIDER_VENDOR, SECRET_API_KEY, DEFAULT_API_BASE_URL } from "./constants";
+import { NAN_DASHBOARD_URL, NAN_DOCS_URL, PROVIDER_VENDOR, PUBLIC_COMMANDS, SECRET_API_KEY, DEFAULT_API_BASE_URL } from "./constants";
 import { configureDiagnosticFile, diagnostic } from "./diagnostics";
 import { HttpEndpointConsentDeniedError, HttpEndpointGuard } from "./httpEndpointGuard";
 import { NanInlineCompletionProvider } from "./inlineCompletionProvider";
@@ -312,23 +312,23 @@ export function activate(context: vscode.ExtensionContext): {
     provider,
     inlineRegistrationCleanup,
     vscode.lm.registerLanguageModelChatProvider(PROVIDER_VENDOR, provider),
-    vscode.commands.registerCommand("nanBuilders.manage", () => manageProvider(context, provider, refreshAccountUsage)),
-    vscode.commands.registerCommand("nanBuilders.refreshModels", async () => {
+    vscode.commands.registerCommand(PUBLIC_COMMANDS.manage, () => manageProvider(context, provider, refreshAccountUsage)),
+    vscode.commands.registerCommand(PUBLIC_COMMANDS.refreshModels, async () => {
       provider.refresh();
       vscode.window.showInformationMessage("NaN Builders model list refreshed.");
     }),
-    vscode.commands.registerCommand("nanBuilders.testConnection", () => testConnection(provider)),
-    vscode.commands.registerCommand("nanBuilders.showModels", () => showAvailableModels(provider)),
-    vscode.commands.registerCommand("nanBuilders.showDiagnostics", () =>
+    vscode.commands.registerCommand(PUBLIC_COMMANDS.testConnection, () => testConnection(provider)),
+    vscode.commands.registerCommand(PUBLIC_COMMANDS.showModels, () => showAvailableModels(provider)),
+    vscode.commands.registerCommand(PUBLIC_COMMANDS.showDiagnostics, () =>
       showDiagnostics(context, provider, reportOutputChannel()),
     ),
-    vscode.commands.registerCommand("nanBuilders.copyDiagnostics", () => copyDiagnostics(context, provider)),
-    vscode.commands.registerCommand("nanBuilders.setReasoningEffort", () => setModelReasoningEffort(provider)),
-    vscode.commands.registerCommand("nanBuilders.setCompletionModel", () => setCompletionModel(provider)),
-    vscode.commands.registerCommand("nanBuilders.switchProfile", () =>
+    vscode.commands.registerCommand(PUBLIC_COMMANDS.copyDiagnostics, () => copyDiagnostics(context, provider)),
+    vscode.commands.registerCommand(PUBLIC_COMMANDS.setReasoningEffort, () => setModelReasoningEffort(provider)),
+    vscode.commands.registerCommand(PUBLIC_COMMANDS.setCompletionModel, () => setCompletionModel(provider)),
+    vscode.commands.registerCommand(PUBLIC_COMMANDS.switchProfile, () =>
       switchActiveProfile(provider, () => refreshAccountUsage({ force: true })),
     ),
-    vscode.commands.registerCommand("nanBuilders.showUsage", () => {
+    vscode.commands.registerCommand(PUBLIC_COMMANDS.showUsage, () => {
       const picker = vscode.window.createQuickPick<vscode.QuickPickItem>();
       picker.title = "NaN Builders usage";
       picker.placeholder = "Account-wide credit usage, billing posture, and this extension's local history.";
@@ -422,7 +422,7 @@ export function activate(context: vscode.ExtensionContext): {
         showWarningMessage: (message, ...actions) => vscode.window.showWarningMessage(message, ...actions),
         onAction: (action) => {
           void vscode.commands.executeCommand(
-            action === SHOW_DIAGNOSTICS_ACTION ? "nanBuilders.showDiagnostics" : "nanBuilders.manage",
+            action === SHOW_DIAGNOSTICS_ACTION ? PUBLIC_COMMANDS.showDiagnostics : PUBLIC_COMMANDS.manage,
           );
         },
       });
@@ -639,7 +639,7 @@ async function showAvailableModels(provider: NanChatModelProvider): Promise<void
       MANAGE_PROVIDER_ACTION,
     );
     if (choice === MANAGE_PROVIDER_ACTION) {
-      await vscode.commands.executeCommand("nanBuilders.manage");
+      await vscode.commands.executeCommand(PUBLIC_COMMANDS.manage);
     }
     return;
   }
@@ -1040,7 +1040,7 @@ async function switchActiveProfile(
       MANAGE_PROVIDER_ACTION,
     );
     if (choice === MANAGE_PROVIDER_ACTION) {
-      await vscode.commands.executeCommand("nanBuilders.manage");
+      await vscode.commands.executeCommand(PUBLIC_COMMANDS.manage);
     }
     return;
   }
@@ -1660,7 +1660,7 @@ async function warnLowCredits(remaining: RemainingCredits): Promise<void> {
     SHOW_USAGE_ACTION,
   );
   if (choice === SHOW_USAGE_ACTION) {
-    await vscode.commands.executeCommand("nanBuilders.showUsage");
+    await vscode.commands.executeCommand(PUBLIC_COMMANDS.showUsage);
   }
 }
 
