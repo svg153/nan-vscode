@@ -46,7 +46,8 @@
     "onCommand:nanBuilders.copyDiagnostics",
     "onCommand:nanBuilders.setCompletionModel",
         "onCommand:nanBuilders.switchProfile",
-        "onCommand:nanBuilders.showProfiling"
+        "onCommand:nanBuilders.showProfiling",
+        "onCommand:nanBuilders.resetProfiler"
   ],
   "main": "./out/src/extension.js",
   "contributes": {
@@ -131,6 +132,11 @@
               "command": "nanBuilders.showProfiling",
               "category": "NaN Builders",
               "title": "Show Profiling"
+            },
+            {
+              "command": "nanBuilders.resetProfiler",
+              "category": "NaN Builders",
+              "title": "Reset Profiling Data"
       }
     ],
     "configuration": {

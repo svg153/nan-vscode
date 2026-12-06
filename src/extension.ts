@@ -334,6 +334,19 @@ export function activate(context: vscode.ExtensionContext): {
       showDiagnostics(context, provider, reportOutputChannel()),
     ),
         vscode.commands.registerCommand("nanBuilders.showProfiling", () => showProfiling(profiler, profilingOutputChannel)),
+    vscode.commands.registerCommand("nanBuilders.resetProfiler", async () => {
+      const confirmation = await vscode.window.showWarningMessage(
+        "Clear all recorded NaN Builders profiling data? Persisted latency trends will be reset too.",
+        { modal: true },
+        "Clear profiling data",
+      );
+      if (confirmation !== "Clear profiling data") {
+        return;
+      }
+      profiler.clear();
+      diagnostic("profiler.cleared");
+      vscode.window.showInformationMessage("NaN Builders profiling data cleared.");
+    }),
     vscode.commands.registerCommand("nanBuilders.copyDiagnostics", () => copyDiagnostics(context, provider)),
     vscode.commands.registerCommand("nanBuilders.setReasoningEffort", () => setModelReasoningEffort(provider)),
     vscode.commands.registerCommand("nanBuilders.setCompletionModel", () => setCompletionModel(provider)),
