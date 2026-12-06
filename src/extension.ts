@@ -308,9 +308,23 @@ export function activate(context: vscode.ExtensionContext): {
     void vscode.window.showWarningMessage(FAILOVER_WARNING);
   };
   warnFailoverOnce();
-  // MCP server discovery is deny-by-default (#345): nothing is provided unless
-  // nanBuilders.mcp.enabled is true and the server id is in nanBuilders.mcp.toolAllowlist.
-  const mcpServerDefinitions = createMcpServerDefinitionProvider();
+  // MCP server discovery is deny-by-default (#345) and hardened in P2 (#346):
+  // `${secret:<name>}` indirection resolves from SecretStorage, remote HTTP
+  // servers require explicit consent, and lifecycle events go to the audit sink.
+  const mcpServerDefinitions = createMcpServerDefinitionProvider({
+    secrets: context.secrets,
+    trust: context.globalState,
+    confirmHttpServer: async (label: string, endpoint: string) => {
+      const choice = await vscode.window.showWarningMessage(
+        `Start the remote MCP server "${label}" (${endpoint})? Its traffic leaves this machine.`,
+        { modal: true },
+        "Allow",
+        "Deny",
+      );
+      return choice === "Allow";
+    },
+    audit: (event, details) => diagnostic(event, details),
+  });
   context.subscriptions.push(mcpServerDefinitions);
   context.subscriptions.push(
     usage,

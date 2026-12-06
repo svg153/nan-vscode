@@ -1,7 +1,115 @@
 import * as vscode from "vscode";
+import { remoteEndpoint } from "./httpEndpointGuard";
 
 /** Provider id declared under `contributes.mcpServerDefinitionProviders`. */
 export const MCP_PROVIDER_ID = "nanBuilders.mcp";
+
+/** GlobalState key holding the endpoints of HTTP servers the user consented to. */
+export const TRUSTED_SERVERS_KEY = "nanBuilders.mcp.trustedHttpServers";
+
+/** Upper bound for the persisted trust list; oldest entries fall off first. */
+const MAX_TRUSTED_SERVERS = 50;
+
+/** Structural subset of `vscode.SecretStorage` used for `${secret:<name>}` indirection. */
+export interface McpSecretStore {
+  get(key: string): Thenable<string | undefined>;
+}
+
+/** Structural subset of `vscode.Memento` used to persist remote-server consent. */
+export interface McpTrustStore {
+  get<T>(key: string): T | undefined;
+  update<T>(key: string, value: T): Thenable<void>;
+}
+
+export interface McpProviderDeps {
+  /** Resolves `${secret:<name>}` references in env/headers at resolve time. */
+  secrets?: McpSecretStore;
+  /** Persists consented remote HTTP server endpoints across sessions. */
+  trust?: McpTrustStore;
+  /** Asks the user before starting a remote (non-loopback) HTTP server. */
+  confirmHttpServer?: (label: string, endpoint: string) => Promise<boolean>;
+  /** Audit sink (diagnostics channel). Must never receive args/env/headers values. */
+  audit?: (event: string, details?: Record<string, string | number | boolean>) => void;
+}
+
+/** A `${secret:<name>}` reference names a SecretStorage entry whose value is missing. */
+export class McpSecretMissingError extends Error {
+  constructor(public readonly secretName: string) {
+    super(`MCP server references a missing secret ("${secretName}"); the server was not started.`);
+    this.name = "McpSecretMissingError";
+  }
+}
+
+/** The user declined (or no consent mechanism is available) for a remote HTTP server. */
+export class McpConsentDeniedError extends Error {
+  constructor() {
+    super("The user declined to start the remote MCP server.");
+    this.name = "McpConsentDeniedError";
+  }
+}
+
+function secretReferencePattern(): RegExp {
+  return /\$\{secret:([A-Za-z0-9._-]+)\}/g;
+}
+
+function secretReferenceNames(value: string): string[] {
+  return [...value.matchAll(secretReferencePattern())].map((match) => match[1]);
+}
+
+export function countSecretReferences(record: Record<string, unknown> | undefined): number {
+  if (!record) {
+    return 0;
+  }
+  return Object.values(record).reduce<number>(
+    (total, value) => total + (typeof value === "string" ? secretReferenceNames(value).length : 0),
+    0,
+  );
+}
+
+/**
+ * Replaces every `${secret:<name>}` occurrence in a record's values with the
+ * resolved SecretStorage value. Throws `McpSecretMissingError` when a referenced
+ * secret does not exist, so the server is never started with an unresolved placeholder.
+ * Non-string values (allowed by http headers) pass through untouched.
+ */
+export async function resolveSecretRecord<V extends string | number | null>(
+  record: Record<string, V> | undefined,
+  secrets: McpSecretStore,
+): Promise<Record<string, V> | undefined> {
+  if (!record || countSecretReferences(record) === 0) {
+    return record;
+  }
+  const pending: Array<[key: string, value: string]> = [];
+  for (const [key, value] of Object.entries(record)) {
+    if (typeof value === "string" && secretReferenceNames(value).length > 0) {
+      pending.push([key, value]);
+    }
+  }
+  const secretNames = [...new Set(pending.flatMap(([, value]) => secretReferenceNames(value)))];
+  const resolvedEntries = await Promise.all(
+    secretNames.map(async (name) => {
+      const secret = await secrets.get(name);
+      if (secret === undefined) {
+        throw new McpSecretMissingError(name);
+      }
+      return [name, secret] as const;
+    }),
+  );
+  const values = new Map(resolvedEntries);
+  const pendingKeys = new Set(pending.map(([key]) => key));
+  const resolved: Record<string, V> = {};
+  for (const [key, value] of Object.entries(record)) {
+    if (pendingKeys.has(key)) {
+      resolved[key] = (value as string).replace(
+        secretReferencePattern(),
+        (_match, name: string) => values.get(name) ?? "",
+      ) as V;
+    } else {
+      resolved[key] = value;
+    }
+  }
+  return resolved;
+}
 
 /** One `nanBuilders.mcp.servers` entry after validation. */
 export interface McpServerConfig {
@@ -151,16 +259,75 @@ export function buildMcpServerDefinitions(
  *
  * Deny-by-default (#345): nothing is provided unless `nanBuilders.mcp.enabled`
  * is true and the server id appears in `nanBuilders.mcp.toolAllowlist`.
- * Secret indirection, consent prompts and remote trust are P2 scope (#346):
- * `resolveMcpServerDefinition` is currently a pass-through.
+ *
+ * P2 hardening (#346), all optional and backwards compatible:
+ * - `${secret:<name>}` references in stdio `env` / http `headers` are resolved
+ *   from SecretStorage at resolve time; a missing secret aborts the resolve.
+ * - Remote (non-loopback) HTTP servers require explicit consent; granted
+ *   endpoints are persisted (bounded) so the user is not asked repeatedly.
+ * - An optional audit sink receives lifecycle events. It must never receive
+ *   args, env or header values — only labels, endpoints, counts and names.
  */
-export function createMcpServerDefinitionProvider(): vscode.McpServerDefinitionProvider & vscode.Disposable {
+export function createMcpServerDefinitionProvider(
+  deps: McpProviderDeps = {},
+): vscode.McpServerDefinitionProvider & vscode.Disposable {
   const emitter = new vscode.EventEmitter<void>();
   const configListener = vscode.workspace.onDidChangeConfiguration((event) => {
     if (event.affectsConfiguration("nanBuilders.mcp")) {
       emitter.fire();
     }
   });
+  let trustedCache: Set<string> | undefined;
+
+  const loadTrusted = (): Set<string> => {
+    if (trustedCache) {
+      return trustedCache;
+    }
+    const raw = deps.trust?.get<string[]>(TRUSTED_SERVERS_KEY);
+    trustedCache = new Set(Array.isArray(raw) ? raw.filter((entry): entry is string => typeof entry === "string") : []);
+    return trustedCache;
+  };
+
+  const persistTrust = async (endpoint: string): Promise<void> => {
+    const trusted = loadTrusted();
+    trusted.add(endpoint);
+    const list = [...trusted].slice(-MAX_TRUSTED_SERVERS);
+    trustedCache = new Set(list);
+    await deps.trust?.update(TRUSTED_SERVERS_KEY, list);
+  };
+
+  const resolveRecordWithSecrets = async <V extends string | number | null>(
+    label: string,
+    record: Record<string, V> | undefined,
+  ): Promise<Record<string, V> | undefined> => {
+    if (!deps.secrets || countSecretReferences(record) === 0) {
+      return record;
+    }
+    try {
+      return await resolveSecretRecord(record, deps.secrets);
+    } catch (error) {
+      if (error instanceof McpSecretMissingError) {
+        deps.audit?.("mcp.resolve.secretMissing", { server: label, secret: error.secretName });
+      }
+      throw error;
+    }
+  };
+
+  const confirmRemoteHttpServer = async (label: string, endpoint: string): Promise<void> => {
+    if (loadTrusted().has(endpoint)) {
+      return;
+    }
+    deps.audit?.("mcp.consent.prompt", { server: label, endpoint });
+    // Fail closed: without a consent mechanism a remote server is never started.
+    const approved = deps.confirmHttpServer ? await deps.confirmHttpServer(label, endpoint) : false;
+    if (!approved) {
+      deps.audit?.("mcp.consent.denied", { server: label, endpoint });
+      throw new McpConsentDeniedError();
+    }
+    await persistTrust(endpoint);
+    deps.audit?.("mcp.consent.granted", { server: label, endpoint });
+  };
+
   return {
     onDidChangeMcpServerDefinitions: emitter.event,
     provideMcpServerDefinitions: async (): Promise<vscode.McpServerDefinition[]> => {
@@ -170,9 +337,40 @@ export function createMcpServerDefinitionProvider(): vscode.McpServerDefinitionP
       }
       const allowlist = parseToolAllowlist(settings.get<unknown>("toolAllowlist", []));
       const configs = parseMcpServerConfigs(settings.get<unknown[]>("servers", []));
-      return buildMcpServerDefinitions(configs, allowlist);
+      const definitions = buildMcpServerDefinitions(configs, allowlist);
+      deps.audit?.("mcp.provided", {
+        count: definitions.length,
+        servers: configs.filter((config) => isMcpServerAllowed(config, allowlist)).map((config) => config.id).join(","),
+      });
+      return definitions;
     },
-    resolveMcpServerDefinition: async (server: vscode.McpServerDefinition): Promise<vscode.McpServerDefinition> => server,
+    resolveMcpServerDefinition: async (server: vscode.McpServerDefinition): Promise<vscode.McpServerDefinition> => {
+      if (server instanceof vscode.McpHttpServerDefinition) {
+        // remoteEndpoint covers http and https: a remote MCP server executes
+        // tools wherever it is hosted, so consent is not limited to plaintext.
+        const endpoint = remoteEndpoint(server.uri.toString());
+        if (endpoint) {
+          await confirmRemoteHttpServer(server.label, endpoint);
+        }
+        const rawHeaders = { ...server.headers };
+        const headers = await resolveRecordWithSecrets(server.label, rawHeaders);
+        deps.audit?.("mcp.resolve.http", { server: server.label });
+        if (headers !== rawHeaders) {
+          return new vscode.McpHttpServerDefinition(server.label, server.uri, headers, server.version);
+        }
+        return server;
+      }
+      if (server instanceof vscode.McpStdioServerDefinition) {
+        const rawEnv = { ...server.env };
+        const env = await resolveRecordWithSecrets(server.label, rawEnv);
+        deps.audit?.("mcp.resolve.stdio", { server: server.label });
+        if (env !== rawEnv) {
+          return new vscode.McpStdioServerDefinition(server.label, server.command, server.args, env, server.version);
+        }
+        return server;
+      }
+      return server;
+    },
     dispose: () => {
       configListener.dispose();
       emitter.dispose();

@@ -319,7 +319,7 @@
                                         "env": {
                                           "type": "object",
                                           "additionalProperties": { "type": "string" },
-                                          "description": "stdio only: extra environment variables (string values only)."
+                                          "description": "stdio only: extra environment variables (string values only). Values may reference secrets as ${secret:<name>}, resolved from SecretStorage at server start; never store raw secrets here."
                                         },
                                         "url": {
                                           "type": "string",
@@ -328,7 +328,7 @@
                                         "headers": {
                                           "type": "object",
                                           "additionalProperties": { "type": "string" },
-                                          "description": "http only: request headers (string values only)."
+                                          "description": "http only: request headers (string values only). Values may reference secrets as ${secret:<name>}, resolved from SecretStorage at server start; never store raw secrets here."
                                         },
                                         "version": {
                                           "type": "string",

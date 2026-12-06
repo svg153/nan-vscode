@@ -77,6 +77,19 @@ export class HttpEndpointGuard implements HttpEndpointAuthorizer {
 }
 
 export function remoteHttpEndpoint(baseUrl: string): string | undefined {
+  return classifyRemoteEndpoint(baseUrl, ["http:"]);
+}
+
+/**
+ * Like `remoteHttpEndpoint` but also treats `https:` endpoints as remote.
+ * MCP server definitions use this: a remote server executes tools wherever it
+ * is hosted, so consent must cover https hosts too, not only plaintext http.
+ */
+export function remoteEndpoint(baseUrl: string): string | undefined {
+  return classifyRemoteEndpoint(baseUrl, ["http:", "https:"]);
+}
+
+function classifyRemoteEndpoint(baseUrl: string, protocols: readonly string[]): string | undefined {
   let url: URL;
   try {
     url = new URL(baseUrl);
@@ -85,7 +98,7 @@ export function remoteHttpEndpoint(baseUrl: string): string | undefined {
   }
 
   const hostname = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
-  if (url.protocol !== "http:" || isLoopbackHost(hostname)) {
+  if (!protocols.includes(url.protocol) || isLoopbackHost(hostname)) {
     return undefined;
   }
 
