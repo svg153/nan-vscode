@@ -38,8 +38,9 @@ jobs:
       # `npm run check` would run the unit suite twice in CI (standalone, then
       # again under c8 via test:coverage) and recompile for the Insiders step.
       # Run the non-unit gates directly; test:coverage owns the unit-test gate
-      # and exits non-zero when tests fail. Locally, `npm run check` still
-      # runs the full sequence.
+      # and exits non-zero when tests fail. Locally, `npm run check` runs the
+      # headless-safe gates (clean/compile/unit/extension); the Insiders
+      # integration is opt-in via `npm run test:insiders` or `check:full`.
       - run: npm run compile
       - run: npm run test:extension
       - name: Insiders integration tests

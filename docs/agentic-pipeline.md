@@ -40,10 +40,11 @@ graph LR
 - `copilot-triage` validates a `agent:ready` issue (labels + acceptance
   criteria) and assigns the Copilot coding agent, which opens a linked PR in
   the cloud and reacts to review comments.
-- CI is the "does it break VS Code" gate: `npm run check` compiles, runs unit
-  tests and launches a real VS Code Insiders integration host
-  (`scripts/run-insiders-integration.cjs`), and `npm run package` proves the
-  VSIX builds.
+- CI is the "does it break VS Code" gate: it compiles, runs unit and extension
+  tests, launches a real VS Code Insiders integration host
+  (`scripts/run-insiders-integration.cjs`) as its own step, and
+  `npm run package` proves the VSIX builds. The headless-safe `npm run check`
+  (clean → compile → unit → extension tests) does not require Insiders.
 
 ## Release channels and versioning
 
@@ -274,7 +275,8 @@ immediately and don't conflict with Renovate.
 
 **Nothing auto-merges today:** Renovate's `automerge` is off in
 `config:recommended`, so every bump PR still needs the normal CI gauntlet
-(`npm run check` with the VS Code Insiders smoke test + dependency review) and
+(the full test suite including the VS Code Insiders smoke test + dependency
+review) and
 your approval. If you later want low-risk churn removed, set
 `"automerge": true` + `"automergeType": "branch"` for patch/minor in a
 `packageRule` — the cooldowns and the advisory gate are what make that safe.

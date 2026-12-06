@@ -314,7 +314,8 @@ The plugin keeps its API key outside the repository, in `$COPILOT_HOME/extension
 
 ```bash
 npm ci
-npm run check       # compile, unit tests, isolated VS Code Insiders test
+npm run check       # compile + unit/extension tests (headless, no Insiders needed)
+npm run check:full  # also runs the isolated VS Code Insiders integration test
 npm run package     # create a VSIX
 ```
 
