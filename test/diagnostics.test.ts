@@ -29,6 +29,69 @@ test("diagnostics stay silent by default and write metadata when enabled", () =>
   }
 });
 
+test("redacts query strings and secret shapes emitted through the sink (#397)", () => {
+  const directory = mkdtempSync(join(tmpdir(), "nan-vscode-diagnostics-"));
+  const output: string[] = [];
+  const channel = { appendLine: (line: string) => output.push(line) };
+
+  try {
+    configureDiagnosticFile(directory, true, channel);
+    diagnostic("mcp.resolve.http", {
+      endpoint: "https://mcp.example.com/mcp?token=abc123secret&mode=std",
+      header: "Bearer tok_9f8e7d6c5b4a",
+      note: "key sk-abcdefghijklmnopqrstuvwxyz012345 loaded",
+      raw: "password: hunter2",
+      blob: "token=" + "A".repeat(20) + "+B".repeat(20),
+    });
+    const line = output[1]!;
+    assert.doesNotMatch(line, /abc123secret/);
+    assert.doesNotMatch(line, /tok_9f8e7d6c5b4a/);
+    assert.doesNotMatch(line, /sk-abcdefghij/);
+    assert.doesNotMatch(line, /hunter2/);
+    assert.doesNotMatch(line, /A{20}\+B{20}/);
+    // Debugging context survives: host+path kept, query marked redacted.
+    assert.match(line, /https:\/\/mcp\.example\.com\/mcp\?\[REDACTED\]/);
+    assert.match(line, /Bearer \[REDACTED\]/);
+    assert.match(line, /\[REDACTED_API_KEY\]/);
+    assert.match(line, /password=\[REDACTED\]/);
+    assert.match(line, /\[REDACTED_TOKEN\]/);
+  } finally {
+    configureDiagnosticFile(directory, false, channel);
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("preserves ordinary endpoints for debugging (#397)", () => {
+  const directory = mkdtempSync(join(tmpdir(), "nan-vscode-diagnostics-"));
+  const output: string[] = [];
+  const channel = { appendLine: (line: string) => output.push(line) };
+
+  try {
+    configureDiagnosticFile(directory, true, channel);
+    diagnostic("mcp.consent.prompt", { endpoint: "https://example.com/v1/chat" });
+    assert.match(output[1]!, /"endpoint":"https:\/\/example\.com\/v1\/chat"/);
+  } finally {
+    configureDiagnosticFile(directory, false, channel);
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("withholds malformed URL-like values that may carry credentials (#397)", () => {
+  const directory = mkdtempSync(join(tmpdir(), "nan-vscode-diagnostics-"));
+  const output: string[] = [];
+  const channel = { appendLine: (line: string) => output.push(line) };
+
+  try {
+    configureDiagnosticFile(directory, true, channel);
+    diagnostic("mcp.resolve.http", { endpoint: "http://[bad?token=leakme" });
+    assert.doesNotMatch(output[1]!, /leakme/);
+    assert.match(output[1]!, /\[REDACTED_URL\]/);
+  } finally {
+    configureDiagnosticFile(directory, false, channel);
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test("rotates the diagnostic log once it reaches the size limit", () => {
   const directory = mkdtempSync(join(tmpdir(), "nan-vscode-diagnostics-"));
   const file = join(directory, "nan-vscode-diagnostics.log");
