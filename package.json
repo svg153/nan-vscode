@@ -180,7 +180,7 @@
         "nanBuilders.recordConversations": {
           "type": "boolean",
           "default": true,
-          "description": "Record the latest chat conversation in memory so \"NaN Builders: Export Conversation\" can save it as Markdown. The snapshot keeps only the most recent conversation, holds it in memory until the extension is disposed or a newer chat replaces it, and never writes chat content to disk. Set to false to stop recording entirely; the export command then reports that nothing was recorded."
+          "description": "Record the latest chat conversation in memory so \"NaN Builders: Export Conversation\" can save it as Markdown. The snapshot keeps only the most recent conversation, holds it in memory until the extension is disposed or a newer chat replaces it, and never writes chat content to disk. Set to false to stop recording new conversations; a snapshot recorded earlier stays exportable until it is replaced or the extension is disposed."
         },
         "nanBuilders.showStatusBar": {
           "type": "boolean",
