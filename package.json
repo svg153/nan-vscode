@@ -287,8 +287,9 @@
     "test:insiders": "npm run compile && node scripts/run-insiders-integration.cjs",
         "test:coverage": "c8 --reporter=lcov --report-dir coverage node scripts/run-coverage.cjs",
         "audit:dependencies": "node scripts/dependency-audit.cjs",
-        "check": "npm run clean && npm run compile && npm run test:unit && npm run test:extension && npm run test:insiders",
+        "check": "npm run clean && npm run compile && npm run lint && npm run test:unit && npm run test:extension && npm run test:insiders",
     "package": "vsce package --no-dependencies",
+    "lint": "oxlint",
     "lint:commits": "commitlint --from=HEAD~1 --to=HEAD",
     "release": "semantic-release",
     "prepare": "husky"
@@ -322,6 +323,7 @@
     "conventional-changelog-conventionalcommits": "^10.0.0",
     "c8": "^12.0.0",
         "husky": "^9.1.7",
+        "oxlint": "^1.96.0",
         "semantic-release": "^26.0.0",
         "typescript": "^7.0.0"
   }

@@ -171,7 +171,7 @@ async function requestJson(cfg, path, options = {}) {
   }
 }
 
-async function readBounded(response, cfg) {
+async function readBounded(response, _cfg) {
   if (!response.body) {
     return response.text();
   }
