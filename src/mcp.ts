@@ -31,10 +31,20 @@ const readTrustList = (trust?: McpTrustStore): string[] => {
 export const listTrustedHttpServers = (trust?: McpTrustStore): string[] => readTrustList(trust);
 
 /**
+ * Per-endpoint revocation sequence (#400). Each real revocation stamps the
+ * endpoint with a monotonically increasing value so an in-flight consent grant
+ * can detect that a revoke happened while its prompt was open and must not
+ * re-persist the endpoint. Bounded in practice by distinct revoked endpoints.
+ */
+const revocationSeq = new Map<string, number>();
+let revocationCounter = 0;
+
+/**
  * Revokes persisted trust for remote MCP endpoints (#380). When `endpoints` is
  * omitted, all persisted endpoints are revoked. Returns the revoked endpoints.
  * The provider reads trust fresh on every resolve, so a revoked endpoint
- * prompts for consent again on next use.
+ * prompts for consent again on next use. Revocation is authoritative even
+ * against an in-flight consent prompt (#400).
  */
 export const revokeTrustedHttpServers = async (trust?: McpTrustStore, endpoints?: string[]): Promise<string[]> => {
   const current = readTrustList(trust);
@@ -47,6 +57,13 @@ export const revokeTrustedHttpServers = async (trust?: McpTrustStore, endpoints?
     return [];
   }
   const remaining = current.filter((entry) => !targets.has(entry));
+  // Stamp before the store write: an in-flight consent grant re-checks this
+  // sequence, so a revoke that began before the grant resumes is always
+  // detected even while the storage write is still in flight (#400).
+  for (const entry of revoked) {
+    revocationCounter += 1;
+    revocationSeq.set(entry, revocationCounter);
+  }
   await trust?.update(TRUSTED_SERVERS_KEY, remaining);
   return revoked;
 };
@@ -352,12 +369,20 @@ export function createMcpServerDefinitionProvider(
     if (loadTrusted().has(endpoint)) {
       return;
     }
+    const revocationBefore = revocationSeq.get(endpoint);
     deps.audit?.("mcp.consent.prompt", { server: label, endpoint });
     // Fail closed: without a consent mechanism a remote server is never started.
     const approved = deps.confirmHttpServer ? await deps.confirmHttpServer(label, endpoint) : false;
     if (!approved) {
       deps.audit?.("mcp.consent.denied", { server: label, endpoint });
       throw new McpConsentDeniedError();
+    }
+    if (revocationSeq.get(endpoint) !== revocationBefore) {
+      // A revoke landed while the prompt was open (#400): revocation wins.
+      // The grant still lets this resolve proceed, but the endpoint is not
+      // re-persisted, so the next resolve prompts again.
+      deps.audit?.("mcp.consent.revokedDuringPrompt", { server: label, endpoint });
+      return;
     }
     await persistTrust(endpoint);
     deps.audit?.("mcp.consent.granted", { server: label, endpoint });
