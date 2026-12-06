@@ -192,11 +192,14 @@ Rules evaluated:
 - **U1 — adopted**: (a) withhold the whole userinfo chunk of
   `scheme://userinfo@host`, keeping scheme and host readable; (b) redact
   credential query/fragment parameters prefixed by `?`, `&` or `#`, with an
-  always-redact list (`api_key`, `token`, `access_token`, `refresh_token`,
-  `id_token`, `authorization`, `bearer`, `password`, `passwd`, `secret`,
+  always-redact list (`api_key`, `access_key`, `secret_key`, `private_key`,
+  `token`, `access_token`, `refresh_token`, `id_token`, `auth_token`,
+  `authorization`, `bearer`, `password`, `passwd`, `pwd`, `secret`,
   `client_secret`, `signature`) and a shape-gated remainder (`key`, `auth`,
   `sig`: ≥ 8 chars and vendor-prefixed or mixed letter+digit); values stop at
-  `&` and `#`, so the rest of the query survives.
+  `&` and `#`, so the rest of the query survives. The always-redact list mirrors
+  the strict-key set, so the prose rules keep redacting values that contain `&`
+  or `#` in full.
 
 ### URL corpus
 

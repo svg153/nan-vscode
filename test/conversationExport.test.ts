@@ -339,6 +339,26 @@ test("redactSensitive redacts always-credential URL params whatever their value 
   assert.equal(redactSensitive("https://host/?id_token=abc&ext=1"), "https://host/?id_token=[REDACTED]&ext=1");
 });
 
+test("redactSensitive keeps & and # inside non-URL credential values", () => {
+  // The URL rules bound query values at & and #; prose values must stay whole,
+  // otherwise the tail of a password leaks (`abc&def` must not become `abc`).
+  assert.equal(redactSensitive("password = abc&def more text"), "password=[REDACTED] more text");
+  assert.equal(redactSensitive("token = mytoken#fragment"), "token=[REDACTED]");
+  assert.equal(redactSensitive("secret = mysecret&more"), "secret=[REDACTED]");
+});
+
+test("redactSensitive redacts the full strict-key set inside URL query strings", () => {
+  for (const [line, expected] of [
+    ["https://host/?pwd=abc&x=1", "https://host/?pwd=[REDACTED]&x=1"],
+    ["https://host/?access_key=abc&x=1", "https://host/?access_key=[REDACTED]&x=1"],
+    ["https://host/?secret_key=abc&x=1", "https://host/?secret_key=[REDACTED]&x=1"],
+    ["https://host/?private_key=abc&x=1", "https://host/?private_key=[REDACTED]&x=1"],
+    ["https://host/?auth_token=abc&x=1", "https://host/?auth_token=[REDACTED]&x=1"],
+  ]) {
+    assert.equal(redactSensitive(line), expected);
+  }
+});
+
 test("redactSensitive shape-gates generic URL params so documentation URLs stay readable", () => {
   assert.equal(
     redactSensitive("https://api.example.com/v1?key=AIzaSyB1234567890abcdefg"),

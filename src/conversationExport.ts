@@ -38,19 +38,25 @@ export interface ConversationSnapshot {
  * below instead of redacted by name alone.
  */
 const URL_CREDENTIAL_PARAMS =
-  "api[_-]?key|token|access[_-]?token|refresh[_-]?token|id[_-]?token|authorization|bearer|password|passwd|secret|client[_-]?secret|signature|key|auth|sig";
+  "api[_-]?key|access[_-]?key|secret[_-]?key|private[_-]?key|token|access[_-]?token|refresh[_-]?token|" +
+  "id[_-]?token|auth[_-]?token|authorization|bearer|password|passwd|pwd|secret|client[_-]?secret|signature|key|auth|sig";
 
 /** Parameter names that are a credential whatever their value looks like. */
 const URL_ALWAYS_REDACTED_PARAMS = new Set([
   "apikey",
+  "accesskey",
+  "secretkey",
+  "privatekey",
   "token",
   "accesstoken",
   "refreshtoken",
   "idtoken",
+  "authtoken",
   "authorization",
   "bearer",
   "password",
   "passwd",
+  "pwd",
   "secret",
   "clientsecret",
   "signature",
@@ -157,15 +163,15 @@ export function redactSensitive(text: string): string {
     "$1=[REDACTED]$2"
   );
   redacted = redacted.replace(
-    new RegExp(`\\b(${strictSecretKeys}|secret|token)\\s*['"]\\s*[:=]\\s*${markerSkip}['"]?[^\\s"',}\\]&#]+`, "gi"),
+    new RegExp(`\\b(${strictSecretKeys}|secret|token)\\s*['"]\\s*[:=]\\s*${markerSkip}['"]?[^\\s"',}\\]]+`, "gi"),
     "$1=[REDACTED]"
   );
   redacted = redacted.replace(
-    new RegExp(`\\b(${strictSecretKeys})\\s*[:=]\\s*${markerSkip}['"]?[^\\s"',}\\]&#]+`, "gi"),
+    new RegExp(`\\b(${strictSecretKeys})\\s*[:=]\\s*${markerSkip}['"]?[^\\s"',}\\]]+`, "gi"),
     "$1=[REDACTED]"
   );
   redacted = redacted.replace(
-    new RegExp(`\\b(secret|token)\\s*=\\s*${markerSkip}['"]?[^\\s"',}\\]&#]+`, "gi"),
+    new RegExp(`\\b(secret|token)\\s*=\\s*${markerSkip}['"]?[^\\s"',}\\]]+`, "gi"),
     "$1=[REDACTED]"
   );
   return redacted;
