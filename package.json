@@ -137,6 +137,11 @@
         "command": "nanBuilders.searchExportedConversations",
         "category": "NaN Builders",
         "title": "Search Exported Conversations"
+      },
+      {
+        "command": "nanBuilders.exportDiagnosticsBundle",
+        "category": "NaN Builders",
+        "title": "Export Sanitized Diagnostics Bundle"
       }
     ],
     "configuration": {
