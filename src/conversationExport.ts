@@ -62,14 +62,19 @@ export function redactSensitive(text: string): string {
   redacted = redacted.replace(/\b[a-zA-Z0-9]{40,}\b/g, "[REDACTED_TOKEN]");
   // Bearer tokens
   redacted = redacted.replace(/Bearer\s+[a-zA-Z0-9._-]+/gi, "Bearer [REDACTED]");
-  // Secret-adjacent key=value pairs (#396). Three rules (each skips values
+  // Secret-adjacent key=value pairs (#396, #413). Three rules (each skips values
   // that are already redaction markers, so earlier rules never double-mark):
   // 1. JSON-style quoted keys ("client_secret": "...") — the keyword must be
   //    followed by a quote, so prose colons never match here.
   // 2. Unquoted strict keywords with `:` or `=`.
   // 3. Generic keywords (secret, token) with `=` only, so prose like
   //    "Latency token: 500ms" or "The secret: ..." is not mangled.
-  const strictSecretKeys = "password|passwd|pwd|client_secret|api_?key|access_key|secret_key|private_key|access_token|auth_token";
+  // #413: Azure SAS tokens and storage keys. SharedAccessSignature is listed
+  // first so a full `SharedAccessSignature=...&sig=...` value is consumed by
+  // that key before the bare `sig` rule can match (the leading \b keeps `sig`
+  // from matching inside `Signature` or `design`).
+  const strictSecretKeys =
+    "SharedAccessSignature|AccountKey|password|passwd|pwd|client_secret|api_?key|access_key|secret_key|private_key|access_token|auth_token|sig";
   const markerSkip = "(?!['\"]?\\[REDACTED)";
   redacted = redacted.replace(
     new RegExp(`\\b(${strictSecretKeys}|secret|token)\\s*['"]\\s*[:=]\\s*${markerSkip}['"]?[^\\s"',}\\]]+`, "gi"),
