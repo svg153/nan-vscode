@@ -47,7 +47,14 @@ export function redactSensitive(text: string): string {
   redacted = redacted.replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, "[REDACTED_TOKEN]");
   // Base64-shaped secrets: long runs containing +, / or = padding. Pure
   // alphanumeric 40+ runs are covered by the generic rule below.
-  redacted = redacted.replace(/(?=[A-Za-z0-9+/]*[+/=])[A-Za-z0-9+/]{40,}={0,2}/g, "[REDACTED_TOKEN]");
+  // Single-pass form (#395): match the whole run first, then test the match
+  // for a base64 special character in O(match length). The previous
+  // `(?=[A-Za-z0-9+/]*[+/=])` lookahead rescanned the run at every start
+  // position, making long runs quadratic. Match boundaries are identical
+  // because the greedy {40,} consumes the whole contiguous run either way.
+  redacted = redacted.replace(/[A-Za-z0-9+/]{40,}={0,2}/g, (match) =>
+    /[+/=]/.test(match) ? "[REDACTED_TOKEN]" : match
+  );
   // Generic long alphanumeric strings that look like keys (40+ chars)
   redacted = redacted.replace(/\b[a-zA-Z0-9]{40,}\b/g, "[REDACTED_TOKEN]");
   // Bearer tokens
