@@ -8,10 +8,14 @@ import {
 } from "../src/exportedConversationSearch";
 import {
   EXPORTED_CONVERSATION_READ_CAP_BYTES,
+  EXPORTED_CONVERSATION_READ_CAP_DEFAULT_KB,
+  EXPORTED_CONVERSATION_READ_CAP_MAX_KB,
+  EXPORTED_CONVERSATION_READ_CAP_MIN_KB,
   ExportSearchCancelledError,
   indexExportedConversations,
   isExportSearchCancelled,
   readFileBounded,
+  resolveExportSearchCapBytes,
   type ExportedConversationIndexDeps,
 } from "../src/exportedConversationIndex";
 
@@ -130,4 +134,40 @@ test("readFileBounded returns the whole small file", async () => {
   const expected = fs.readFileSync(smallPath, "utf8");
   const bytes = await readFileBounded(smallPath, EXPORTED_CONVERSATION_READ_CAP_BYTES);
   assert.equal(new TextDecoder().decode(bytes), expected);
+});
+
+// Issue #451: enforce the documented 1-10240 clamp on exportSearchFileCapKb.
+test("resolveExportSearchCapBytes keeps the documented default consistent", () => {
+  assert.equal(EXPORTED_CONVERSATION_READ_CAP_MIN_KB, 1);
+  assert.equal(EXPORTED_CONVERSATION_READ_CAP_MAX_KB, 10240);
+  assert.equal(EXPORTED_CONVERSATION_READ_CAP_DEFAULT_KB * 1024, EXPORTED_CONVERSATION_READ_CAP_BYTES);
+});
+
+test("resolveExportSearchCapBytes accepts values inside the clamp", () => {
+  // Lower bound.
+  const min = resolveExportSearchCapBytes(1);
+  assert.equal(min.capBytes, 1024);
+  assert.equal(min.clamped, false);
+  // Upper bound.
+  const max = resolveExportSearchCapBytes(10240);
+  assert.equal(max.capBytes, 10240 * 1024);
+  assert.equal(max.clamped, false);
+  // A mid-range value is preserved, not clamped.
+  const mid = resolveExportSearchCapBytes(2048);
+  assert.equal(mid.capBytes, 2048 * 1024);
+  assert.equal(mid.clamped, false);
+  // The default is inside the range and preserved.
+  const def = resolveExportSearchCapBytes(EXPORTED_CONVERSATION_READ_CAP_DEFAULT_KB);
+  assert.equal(def.capBytes, EXPORTED_CONVERSATION_READ_CAP_BYTES);
+  assert.equal(def.clamped, false);
+});
+
+test("resolveExportSearchCapBytes falls back to the default outside the clamp", () => {
+  const outOfRange = [0, -1, -500, 10241, 100000, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
+  for (const value of outOfRange) {
+    const resolved = resolveExportSearchCapBytes(value);
+    assert.equal(resolved.capBytes, EXPORTED_CONVERSATION_READ_CAP_BYTES, `capBytes for ${String(value)}`);
+    assert.equal(resolved.clamped, true, `clamped for ${String(value)}`);
+    assert.equal(resolved.configuredKb, value, `configuredKb for ${String(value)}`);
+  }
 });
