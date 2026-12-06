@@ -20,7 +20,12 @@ import {
 import { historyConversationKey, trimHistoryToBudget } from "./openai/historyTrim";
 import { convertMessages, convertTools, RequestTimeoutError } from "./openai/request";
 import { countContentTokens, estimateTokens } from "./openai/tokens";
-import { credentialId, type SlotLease, type SlotQueueRegistry } from "./openai/slotQueue";
+import {
+  DEFAULT_MAX_PARALLEL_REQUESTS,
+  credentialId,
+  type SlotLease,
+  type SlotQueueRegistry,
+} from "./openai/slotQueue";
 import { OpenAIStreamDecoder, StreamLimitError, type StreamEvent } from "./openai/stream";
 import {
   ChatTimeoutController,
@@ -122,6 +127,62 @@ interface ChatKeyCandidate extends FailoverCandidate {
 /** A candidate's key plus the fingerprint the cooldowns are keyed by. */
 interface ChatKey extends ResolvedCredential {
   readonly apiKey: string;
+}
+
+/** Matches a chat message that starts with a local pseudo-command. */
+const HELP_REQUEST_PATTERN = /^\/(?:help|capabilities)(?:\s|$)/i;
+
+/** Concatenated text of a chat message (only text parts carry a string value). */
+function messageText(message: vscode.LanguageModelChatRequestMessage): string {
+  const parts = message.content ?? [];
+  return parts
+    .map((part) => {
+      const value = (part as { value?: unknown }).value;
+      return typeof value === "string" ? value : "";
+    })
+    .join(" ");
+}
+
+/**
+ * True when the last chat message starts with `/help` or `/capabilities`.
+ * These pseudo-commands are answered locally, before the credential boundary,
+ * so they never reach the gateway and work without an API key.
+ */
+export function isHelpRequest(messages: readonly vscode.LanguageModelChatRequestMessage[]): boolean {
+  const last = messages[messages.length - 1];
+  if (!last) {
+    return false;
+  }
+  return HELP_REQUEST_PATTERN.test(messageText(last).trim());
+}
+
+/** Static capability overview reported for `/help` and `/capabilities`. */
+export function buildHelpOverview(modelIds: readonly string[]): string {
+  const lines = [
+    "**NaN Builders** — provider capabilities (local overview, no gateway call)",
+    "",
+    "### Models",
+    ...(modelIds.length > 0 ? modelIds.map((id) => `- ${id}`) : ["- (no models discovered yet; run 'NaN Builders: Refresh Models')"]),
+    "",
+    "### Commands",
+    "- `nanBuilders.manage` — Manage API key and profiles",
+    "- `nanBuilders.refreshModels` — Re-run model discovery",
+    "- `nanBuilders.testConnection` — Verify the endpoint with the stored key",
+    "- `nanBuilders.showModels` — List available chat models",
+    "- `nanBuilders.showDiagnostics` — Open the diagnostics output channel",
+    "- `nanBuilders.copyDiagnostics` — Copy recent diagnostics to the clipboard",
+    "- `nanBuilders.setReasoningEffort` — Set per-model reasoning effort",
+    "- `nanBuilders.setCompletionModel` — Choose the inline completion model",
+    "- `nanBuilders.switchProfile` — Switch the active API profile",
+    "- `nanBuilders.showUsage` — Show credit usage from the status bar",
+    "",
+    "### Limits",
+    `- Up to ${DEFAULT_MAX_PARALLEL_REQUESTS} concurrent requests; extra requests queue.`,
+    `- Up to ${DEFAULT_MAX_RETRIES} attempts per transient error (configurable).`,
+    "",
+    "Send a normal message to chat with the selected model, or `/help` to see this again.",
+  ];
+  return lines.join("\n");
 }
 
 export class NanChatModelProvider implements vscode.LanguageModelChatProvider, vscode.Disposable {
@@ -266,6 +327,13 @@ export class NanChatModelProvider implements vscode.LanguageModelChatProvider, v
   ): Promise<void> {
     const startedAt = Date.now();
     diagnostic("chat.begin", { modelId: model.id, messageCount: messages.length, toolCount: options.tools?.length ?? 0 });
+    // Local pseudo-commands answer before the credential boundary: no key,
+    // no profile resolution, and no gateway call are involved.
+    if (isHelpRequest(messages)) {
+      diagnostic("chat.helpRequested", { modelId: model.id });
+      progress.report(new vscode.LanguageModelTextPart(buildHelpOverview(this.trackedModelIds())));
+      return;
+    }
     const modelConfiguration = (options as { modelConfiguration?: Record<string, unknown> }).modelConfiguration;
     // Single credential boundary: the profile (and therefore the key) is
     // resolved here, so a keyless profile fails with its name before any
