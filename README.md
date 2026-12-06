@@ -254,6 +254,16 @@ Requests are queued per API key. NaN serves at most 7 concurrent requests per ke
 
 Run **NaN Builders: Set Inline Completion Model** from the Command Palette (it is also the **Set inline completion model** entry under *Inline completions* in **NaN Builders: Manage Provider**) and pick any model ID returned by `/v1/models`, or pick **Disable inline completions** to clear `nanBuilders.completionModel` and unregister the provider. The picker reuses the model-discovery cache the chat picker already fills, marks the model that is currently configured, and writes the global `nanBuilders.completionModel` setting; the existing configuration listener registers or disposes the inline provider, so nothing else changes. When no API key is configured or discovery fails, the command shows an actionable warning naming the failing endpoint and the command to run next, and leaves the setting untouched; dismissing the picker writes nothing.
 
+## Keyboard shortcuts
+
+| Shortcut | Command | What it does |
+|----------|---------|--------------|
+| `Ctrl+Alt+I` | **NaN Builders: Toggle Inline Completions** | Pauses inline completions (remembering the current model) or resumes them; when no model was ever remembered it opens the model picker. |
+| `Ctrl+Alt+S` | **NaN Builders: Show Provider Status** | Compact status snapshot (endpoint, profile, inline completions, status bar) with quick actions. |
+| `Ctrl+Alt+D` | **NaN Builders: Show Diagnostics** | Full diagnostics report. |
+
+All shortcuts can be reassigned from **File → Preferences → Keyboard Shortcuts**; the commands also appear in the Command Palette under the *NaN Builders* category.
+
 ## Architecture
 
 ```text

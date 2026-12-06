@@ -4,6 +4,7 @@ import { configureDiagnosticFile, diagnostic } from "./diagnostics";
 import { HttpEndpointConsentDeniedError, HttpEndpointGuard } from "./httpEndpointGuard";
 import { NanInlineCompletionProvider } from "./inlineCompletionProvider";
 import { buildCompletionModelPickItems, completionModelFromPick } from "./completionModelPicker";
+import { completionToggleMessage, nextCompletionToggle } from "./completionToggle";
 import { buildAvailableModelPickItems, type AvailableModelOption } from "./availableModelPicker";
 import { buildProfilePickItems, profileFromPick } from "./profilePicker";
 import { NanChatModelProvider, ModelDiscoveryError } from "./provider";
@@ -325,6 +326,8 @@ export function activate(context: vscode.ExtensionContext): {
     vscode.commands.registerCommand("nanBuilders.copyDiagnostics", () => copyDiagnostics(context, provider)),
     vscode.commands.registerCommand("nanBuilders.setReasoningEffort", () => setModelReasoningEffort(provider)),
     vscode.commands.registerCommand("nanBuilders.setCompletionModel", () => setCompletionModel(provider)),
+    vscode.commands.registerCommand("nanBuilders.toggleCompletion", () => toggleCompletion(context, provider)),
+    vscode.commands.registerCommand("nanBuilders.showStatus", () => showStatus(provider)),
     vscode.commands.registerCommand("nanBuilders.switchProfile", () =>
       switchActiveProfile(provider, () => refreshAccountUsage({ force: true })),
     ),
@@ -620,6 +623,64 @@ async function setCompletionModel(provider: NanChatModelProvider): Promise<void>
 /** Configured inline completion model, or "" when the feature is off. */
 function currentCompletionModel(): string {
   return vscode.workspace.getConfiguration("nanBuilders").get<string>("completionModel", "").trim();
+}
+
+/** globalState key remembering the last enabled completion model for toggling. */
+const LAST_COMPLETION_MODEL_KEY = "nanBuilders.lastCompletionModel";
+
+/**
+ * "Toggle Inline Completions": pauses completions (clearing the setting while
+ * remembering the model), resumes with the remembered model, or falls back to
+ * the model picker when nothing was remembered yet.
+ */
+async function toggleCompletion(
+  context: vscode.ExtensionContext,
+  provider: NanChatModelProvider,
+): Promise<void> {
+  const configuration = vscode.workspace.getConfiguration("nanBuilders");
+  const action = nextCompletionToggle(
+    currentCompletionModel(),
+    context.globalState.get<string>(LAST_COMPLETION_MODEL_KEY),
+  );
+  if (action.kind === "pause") {
+    await context.globalState.update(LAST_COMPLETION_MODEL_KEY, action.model);
+    await configuration.update("completionModel", "", vscode.ConfigurationTarget.Global);
+    vscode.window.showInformationMessage(completionToggleMessage(action));
+    return;
+  }
+  if (action.kind === "resume") {
+    await configuration.update("completionModel", action.model, vscode.ConfigurationTarget.Global);
+    vscode.window.showInformationMessage(completionToggleMessage(action));
+    return;
+  }
+  await setCompletionModel(provider);
+}
+
+/**
+ * "Show Provider Status": compact snapshot of the current configuration with
+ * quick actions, so the status is one shortcut away from the diagnostics report.
+ */
+async function showStatus(provider: NanChatModelProvider): Promise<void> {
+  const configuration = vscode.workspace.getConfiguration("nanBuilders");
+  const completionModel = currentCompletionModel();
+  const profile = configuration.get<string>("activeProfile", "").trim();
+  const summary =
+    `endpoint ${provider.getBaseUrl()}, profile ${profile || "default"}, ` +
+    `inline completions ${completionModel ? `on (${completionModel})` : "off"}, ` +
+    `status bar ${configuration.get<boolean>("showStatusBar", true) ? "visible" : "hidden"}.`;
+  const choice = await vscode.window.showInformationMessage(
+    `NaN Builders: ${summary}`,
+    "Manage Provider",
+    "Test Connection",
+    "Show Diagnostics",
+  );
+  if (choice === "Manage Provider") {
+    await vscode.commands.executeCommand("nanBuilders.manage");
+  } else if (choice === "Test Connection") {
+    await vscode.commands.executeCommand("nanBuilders.testConnection");
+  } else if (choice === "Show Diagnostics") {
+    await vscode.commands.executeCommand("nanBuilders.showDiagnostics");
+  }
 }
 
 /**
