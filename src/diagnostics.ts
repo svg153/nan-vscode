@@ -71,6 +71,8 @@ function redactBase64Runs(text: string): string {
  * - Malformed URL-like values are withheld entirely: they may themselves
  *   contain credentials (mirrors formatEndpointForDisplay).
  * - Known secret shapes in any string are replaced with markers.
+ * - Trailing sentence punctuation, wrapping quotes and unbalanced closing
+ *   parens after a URL stay outside the redacted span (#412).
  */
 export function redactDiagnosticValue(value: string): string {
   let result = value.replace(/https?:\/\/\S+/gi, redactEmbeddedUrl);
@@ -80,13 +82,47 @@ export function redactDiagnosticValue(value: string): string {
   return redactBase64Runs(result);
 }
 
+/** Sentence punctuation that cannot belong to the URL host/path (#412). */
+const TRAILING_SENTENCE_PUNCTUATION = /[.,;:!?]+$/;
+
+function countChar(text: string, char: string): number {
+  let count = 0;
+  for (const c of text) {
+    if (c === char) count++;
+  }
+  return count;
+}
+
 function redactEmbeddedUrl(raw: string): string {
+  let body = raw;
+  let trailing = "";
+
+  // Peel trailing sentence punctuation off the match (#412).
+  const punctuation = body.match(TRAILING_SENTENCE_PUNCTUATION);
+  if (punctuation) {
+    trailing = punctuation[0] + trailing;
+    body = body.slice(0, body.length - punctuation[0].length);
+  }
+
+  // Quotes wrapping the URL and unbalanced closing parens belong to the
+  // surrounding text, not the URL (#412).
+  while (body.length > 0) {
+    const last = body[body.length - 1];
+    const unbalancedParen = last === ")" && countChar(body, ")") > countChar(body, "(");
+    if (last === '"' || last === "'" || unbalancedParen) {
+      trailing = last + trailing;
+      body = body.slice(0, -1);
+      continue;
+    }
+    break;
+  }
+
   try {
-    const url = new URL(raw);
+    const url = new URL(body);
     const suffix = url.search || url.hash ? REDACTED_QUERY : "";
-    return `${url.origin}${url.pathname}${suffix}`;
+    return `${url.origin}${url.pathname}${suffix}${trailing}`;
   } catch {
-    return "[REDACTED_URL]";
+    return `[REDACTED_URL]${trailing}`;
   }
 }
 

@@ -3,7 +3,12 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { MAX_DIAGNOSTIC_LOG_BYTES, configureDiagnosticFile, diagnostic } from "../src/diagnostics";
+import {
+  MAX_DIAGNOSTIC_LOG_BYTES,
+  configureDiagnosticFile,
+  diagnostic,
+  redactDiagnosticValue,
+} from "../src/diagnostics";
 
 test("diagnostics stay silent by default and write metadata when enabled", () => {
   const directory = mkdtempSync(join(tmpdir(), "nan-vscode-diagnostics-"));
@@ -108,6 +113,31 @@ test("redacts URLs embedded in free-text details (#397)", () => {
     configureDiagnosticFile(directory, false, channel);
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test("preserves trailing punctuation after redacted URLs (#412)", () => {
+  // Trailing period stays outside the redacted span.
+  assert.equal(
+    redactDiagnosticValue("see https://example.com/mcp?token=secret."),
+    "see https://example.com/mcp?[REDACTED].",
+  );
+  // Trailing comma before more prose.
+  assert.equal(
+    redactDiagnosticValue("see https://example.com/mcp?token=secret, and done"),
+    "see https://example.com/mcp?[REDACTED], and done",
+  );
+  // Wrapping single quotes survive around the redacted URL.
+  assert.equal(
+    redactDiagnosticValue("see 'https://mcp.example.com/mcp?token=secret'"),
+    "see 'https://mcp.example.com/mcp?[REDACTED]'",
+  );
+  // Balanced parens inside the URL stay; the unbalanced closing paren is text.
+  assert.equal(
+    redactDiagnosticValue("wiki (https://example.com/wiki/Rust_(book)) done"),
+    "wiki (https://example.com/wiki/Rust_(book)) done",
+  );
+  // Withheld malformed URLs keep their trailing punctuation.
+  assert.equal(redactDiagnosticValue("bad http://[bad?token=leakme."), "bad [REDACTED_URL].");
 });
 
 test("rotates the diagnostic log once it reaches the size limit", () => {
