@@ -65,27 +65,29 @@ function redactBase64Runs(text: string): string {
 /**
  * Redacts a diagnostic detail value before emission (#397):
  * - http(s) URLs keep host+path for debugging; userinfo, query string and
- *   fragment are withheld (MCP URLs can embed tokens in the query).
+ *   fragment are withheld (MCP URLs can embed tokens in the query). URLs are
+ *   detected anywhere in the value, not only at the start, so free-text
+ *   details (error messages, labels) cannot smuggle a token-bearing URL.
  * - Malformed URL-like values are withheld entirely: they may themselves
  *   contain credentials (mirrors formatEndpointForDisplay).
  * - Known secret shapes in any string are replaced with markers.
  */
 export function redactDiagnosticValue(value: string): string {
-  let result = value;
-  if (/^https?:\/\//i.test(result)) {
-    let url: URL;
-    try {
-      url = new URL(result);
-    } catch {
-      return "[REDACTED_URL]";
-    }
-    const suffix = url.search || url.hash ? REDACTED_QUERY : "";
-    result = `${url.origin}${url.pathname}${suffix}`;
-  }
+  let result = value.replace(/https?:\/\/\S+/gi, redactEmbeddedUrl);
   for (const [pattern, replacement] of SECRET_PATTERNS) {
     result = result.replace(pattern, replacement);
   }
   return redactBase64Runs(result);
+}
+
+function redactEmbeddedUrl(raw: string): string {
+  try {
+    const url = new URL(raw);
+    const suffix = url.search || url.hash ? REDACTED_QUERY : "";
+    return `${url.origin}${url.pathname}${suffix}`;
+  } catch {
+    return "[REDACTED_URL]";
+  }
 }
 
 function redactDiagnosticDetails(

@@ -92,6 +92,24 @@ test("withholds malformed URL-like values that may carry credentials (#397)", ()
   }
 });
 
+test("redacts URLs embedded in free-text details (#397)", () => {
+  const directory = mkdtempSync(join(tmpdir(), "nan-vscode-diagnostics-"));
+  const output: string[] = [];
+  const channel = { appendLine: (line: string) => output.push(line) };
+
+  try {
+    configureDiagnosticFile(directory, true, channel);
+    diagnostic("models.fetch.failed", {
+      message: "failed reaching https://mcp.example.com/mcp?token=embeddedsecret now",
+    });
+    assert.doesNotMatch(output[1]!, /embeddedsecret/);
+    assert.match(output[1]!, /https:\/\/mcp\.example\.com\/mcp\?\[REDACTED\]/);
+  } finally {
+    configureDiagnosticFile(directory, false, channel);
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test("rotates the diagnostic log once it reaches the size limit", () => {
   const directory = mkdtempSync(join(tmpdir(), "nan-vscode-diagnostics-"));
   const file = join(directory, "nan-vscode-diagnostics.log");
