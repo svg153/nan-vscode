@@ -283,6 +283,7 @@
     "watch": "tsc -p . -w",
     "test:unit": "node --test out/test/*.test.js",
     "test:extension": "node --test \"com.github.copilot/extensions/nan-builders/lib/*.test.mjs\"",
+    "test:deps": "node scripts/verify-deps-test.mjs",
     "test": "npm run compile && npm run test:unit",
     "test:insiders": "npm run compile && node scripts/run-insiders-integration.cjs",
         "test:coverage": "c8 --reporter=lcov --report-dir coverage node scripts/run-coverage.cjs",

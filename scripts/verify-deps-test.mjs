@@ -1,17 +1,22 @@
 #!/usr/bin/env node
 // Prueba negativa/positiva del script hardened verify-deps.mjs (issue #314).
-// Uso: node verify-deps-test.mjs <ruta-a-verify-deps.mjs>
-// No se commitea: validación local del hardening.
+// Uso: npm run test:deps  (o node scripts/verify-deps-test.mjs [ruta-a-verify-deps.mjs])
+// Forma parte de la suite: se ejecuta en CI tras la verificación de integridad (issue #344).
 
 import { writeFileSync, mkdirSync, cpSync, rmSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 
-const SCRIPT = process.argv[2] || "scripts/verify-deps.mjs";
+// Rutas resueltas relativo a la raíz del repo, no al cwd (funciona desde cualquier directorio).
+const REPO_ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
+const SCRIPT = process.argv[2]
+  ? resolve(process.cwd(), process.argv[2])
+  : join(REPO_ROOT, "scripts/verify-deps.mjs");
 const TMP = join(tmpdir(), "vd-test-" + Date.now());
 
-const REAL_LOCK = JSON.parse(readFileSync("package-lock.json", "utf8"));
+const REAL_LOCK = JSON.parse(readFileSync(join(REPO_ROOT, "package-lock.json"), "utf8"));
 const SHA512 = "sha512-" + "A".repeat(86) + "==";
 const SHA384 = "sha384-" + "B".repeat(64);
 

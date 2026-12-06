@@ -24,6 +24,8 @@ jobs:
           key: vscode-test-insiders-${{ runner.os }}-${{ hashFiles('scripts/run-insiders-integration.cjs', 'package-lock.json') }}
       - name: Verify dependency integrity (before install)
         run: node scripts/verify-deps.mjs
+      - name: Test dependency verifier
+        run: npm run test:deps
       - run: npm ci
       - name: Audit dependencies (advisories are non-blocking)
         run: npm run audit:dependencies
