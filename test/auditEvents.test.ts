@@ -138,6 +138,32 @@ test("events restored from persistence survive a simulated reload", () => {
   assert.ok(events.some((e) => e.label === "mcp.consent.granted"));
 });
 
+test("restoring twice never duplicates events (two setAuditPersistence calls)", () => {
+  setAuditPersistence(undefined);
+  clearAuditEvents();
+  const store = createFakePersistence([
+    { label: "restored.once", at: new Date().toISOString(), count: 1 },
+    { label: "restored.twice", at: new Date().toISOString(), count: 1 },
+  ]);
+  setAuditPersistence(store);
+  const first = getAuditEvents();
+  assert.equal(first.length, 2);
+  // Second attach with the same persistence: documented behavior is that
+  // every attach restores, and restore is idempotent (buffer reset first).
+  setAuditPersistence(store);
+  const second = getAuditEvents();
+  assert.equal(second.length, 2);
+  assert.deepEqual(
+    second.map((e) => e.label).sort(),
+    ["restored.once", "restored.twice"]
+  );
+  // Detaching keeps the buffer, and re-attaching restores from the store again.
+  setAuditPersistence(undefined);
+  assert.equal(getAuditEvents().length, 2);
+  setAuditPersistence(store);
+  assert.equal(getAuditEvents().length, 2);
+});
+
 test("malformed persisted entries are dropped on restore", () => {
   setAuditPersistence(undefined);
   clearAuditEvents();

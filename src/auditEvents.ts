@@ -39,7 +39,6 @@ export interface AuditPersistence {
 
 const buffer: AuditEvent[] = [];
 let persistence: AuditPersistence | undefined;
-let restored = false;
 
 /** Sanitize a label through the redaction lineage; returns undefined if nothing safe remains. */
 function sanitizeAuditLabel(label: string): string | undefined {
@@ -68,13 +67,14 @@ function persist(): void {
   persistence?.save(buffer.map((e) => ({ ...e })));
 }
 
-/** Attach (or detach) persistence. Restores previously saved events when attached. */
+/**
+ * Attach (or detach) persistence. Every attach restores previously saved
+ * events; the buffer is reset first, so repeated attaches (e.g. after a
+ * detach/re-attach cycle) never duplicate the restored events.
+ */
 export function setAuditPersistence(p: AuditPersistence | undefined): void {
   persistence = p;
-  restored = false;
   if (!p) return;
-  if (restored) return;
-  restored = true;
   buffer.length = 0;
   for (const event of p.load()) {
     if (!isValidPersistedEvent(event)) continue;
