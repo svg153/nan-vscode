@@ -131,6 +131,11 @@
         "command": "nanBuilders.copyDiagnostics",
         "category": "NaN Builders",
         "title": "Copy Diagnostics Report"
+      },
+      {
+        "command": "nanBuilders.revokeMcpTrust",
+        "category": "NaN Builders",
+        "title": "Revoke Trusted MCP Servers"
       }
     ],
     "configuration": {

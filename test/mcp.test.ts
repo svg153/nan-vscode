@@ -452,6 +452,47 @@ test("remote http servers require consent once and persist the trusted endpoint"
   }
 });
 
+test("revoked trust prompts again on the next resolve", async () => {
+  resetSettings();
+  const trust = new FakeTrustStore();
+  let prompts = 0;
+  const provider = mcp.createMcpServerDefinitionProvider({
+    trust,
+    confirmHttpServer: async () => {
+      prompts += 1;
+      return true;
+    },
+  });
+  try {
+    const server = httpServerDefinition("https://example.com/mcp");
+    await provider.resolveMcpServerDefinition?.(server as unknown as import("vscode").McpServerDefinition, undefined as never);
+    assert.equal(prompts, 1);
+    const revoked = await mcp.revokeTrustedHttpServers(trust);
+    assert.deepEqual(revoked, ["https://example.com/mcp"]);
+    assert.deepEqual(trust.data.get(mcp.TRUSTED_SERVERS_KEY), []);
+    await provider.resolveMcpServerDefinition?.(server as unknown as import("vscode").McpServerDefinition, undefined as never);
+    assert.equal(prompts, 2);
+  } finally {
+    provider.dispose();
+  }
+});
+
+test("revokeTrustedHttpServers removes only the selected endpoints", async () => {
+  const trust = new FakeTrustStore();
+  trust.data.set(mcp.TRUSTED_SERVERS_KEY, ["https://a.example/mcp", "https://b.example/mcp"]);
+  const revoked = await mcp.revokeTrustedHttpServers(trust, ["https://a.example/mcp"]);
+  assert.deepEqual(revoked, ["https://a.example/mcp"]);
+  assert.deepEqual(trust.data.get(mcp.TRUSTED_SERVERS_KEY), ["https://b.example/mcp"]);
+  assert.deepEqual(mcp.listTrustedHttpServers(trust), ["https://b.example/mcp"]);
+});
+
+test("revokeTrustedHttpServers reports nothing when no endpoints are trusted", async () => {
+  const trust = new FakeTrustStore();
+  assert.deepEqual(mcp.listTrustedHttpServers(trust), []);
+  assert.deepEqual(await mcp.revokeTrustedHttpServers(trust), []);
+  assert.deepEqual(await mcp.revokeTrustedHttpServers(undefined), []);
+});
+
 test("concurrent resolves for the same untrusted endpoint share a single consent prompt", async () => {
   resetSettings();
   const trust = new FakeTrustStore();
