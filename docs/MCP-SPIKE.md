@@ -22,24 +22,34 @@ Contribution point in `package.json`:
 }
 ```
 
-Implementation sketch:
+Implementation sketch (class and constructor signatures verified against `@types/vscode` 1.104):
 
 ```ts
 const mcpProvider: vscode.McpServerDefinitionProvider = {
   onDidChangeMcpServerDefinitions: mcpConfigEmitter.event,
   provideMcpServerDefinitions: async (): Promise<vscode.McpServerDefinition[]> => {
+    // Called eagerly; must NOT require user interaction (no prompts, no auth).
     const cfg = readMcpSettings(); // nanBuilders.mcp.* configuration
     const servers: vscode.McpServerDefinition[] = [];
     for (const s of cfg.servers) {
       if (s.type === "stdio") {
-        servers.push(new vscode.StdioMcpServerDefinition(s.label, s.command, {
-          args: s.args, env: resolveEnv(s.env), cwd: s.cwd,
-        }));
+        servers.push(new vscode.McpStdioServerDefinition(
+          s.label, s.command, s.args, resolveEnvRefs(s.env), s.version,
+        ));
       } else {
-        servers.push(new vscode.HttpMcpServerDefinition(s.label, Uri.parse(s.url), resolveHeaders(s.headers)));
+        servers.push(new vscode.McpHttpServerDefinition(
+          s.label, Uri.parse(s.url), resolveHeaderRefs(s.headers), s.version,
+        ));
       }
     }
     return servers.filter(s => allowlistAllows(s));
+  },
+  // Optional hook called when the editor needs to START a server: the designated
+  // place for user interaction (consent prompts) and secret resolution.
+  resolveMcpServerDefinition: async (server, _token) => {
+    // e.g. resolve ${secret:<name>} indirection from context.secrets here,
+    // and prompt for endpoint consent for http servers (unless trustRemote).
+    return server;
   },
 };
 context.subscriptions.push(
@@ -47,11 +57,13 @@ context.subscriptions.push(
 );
 ```
 
+Note: `provideMcpServerDefinitions` should avoid user interaction; secret resolution and consent prompts belong in `resolveMcpServerDefinition`.
+
 The provider is reactive: when the user edits `nanBuilders.mcp.*` settings we fire `mcpConfigEmitter` so VS Code re-reads definitions without a reload.
 
 ### 1b. First-party tools via `vscode.lm.registerTool` (optional, phase 2)
 
-NaN Builders hosted capabilities (e.g., "look up my plan usage", "list my models") can be registered as native `LanguageModelTool`s with JSON schemas (`vscode.lm.toolSchema`) and `prepareInvocation` confirmations for anything state-changing. This complements 1a: users get curated first-party tools even without configuring any MCP server.
+NaN Builders hosted capabilities (e.g., "look up my plan usage", "list my models") can be registered as native `LanguageModelTool<Input, Output>` implementations. Input schemas are declared as plain JSON-schema `object`s (the `LanguageModelToolInformation.inputSchema` field is typed `object | undefined`; there is no dedicated schema-builder helper in the API). Tools can also be surfaced declaratively via the `languageModelTools` contribution point in `package.json`. Anything state-changing should use `prepareInvocation`, returning a `PreparedToolInvocation` whose `confirmationMessages` (`LanguageModelToolConfirmationMessages`) prompt the user before execution. This complements 1a: users get curated first-party tools even without configuring any MCP server.
 
 ## 2. Configuration schema
 
@@ -75,7 +87,8 @@ Proposed `contributes.configuration` additions (all default to disabled/empty):
       "args":    { "type": "array", "items": { "type": "string" } },
       "env":     { "type": "object" },
       "url":     { "type": "string" },
-      "headers": { "type": "object" }
+      "headers": { "type": "object" },
+      "version": { "type": "string" }
     }
   }
 },
@@ -94,9 +107,9 @@ Proposed `contributes.configuration` additions (all default to disabled/empty):
 | Concern | Mitigation |
 |---|---|
 | **Deny by default** | `nanBuilders.mcp.enabled` defaults `false`; `toolAllowlist` empty = zero tools exposed. A user must explicitly opt in twice (enable + allowlist). |
-| **Secret handling** | Never store tokens in `settings.json` literals. `env`/`headers` values support `${secret:<name>}` indirection resolved from `context.secrets` (SecretStorage), same pattern as the API key handling in `src/profiles.ts`. Redact resolved values from all logs and the diagnostics channel. |
-| **Remote HTTP servers** | Reuse `HttpEndpointGuard` (`src/httpEndpointGuard.ts`) consent flow: first use of any `http`-type server prompts for endpoint consent unless `trustRemote` is explicitly set. |
-| **Prompt injection via tool output** | Tool results are untrusted content. Never auto-feed tool output into system prompts; rely on VS Code's confirmation API (`prepareInvocation` → `LanguageModelToolConfirmation`) for destructive tools. Document that allowlisted servers run with the user's OS permissions (stdio). |
+| **Secret handling** | Never store tokens in `settings.json` literals. `env`/`headers` values support `${secret:<name>}` indirection resolved from `context.secrets` (SecretStorage), same pattern as the API key handling in `src/profiles.ts`. Resolution happens in `resolveMcpServerDefinition` (the interactive startup hook), not in `provideMcpServerDefinitions`. Redact resolved values from all logs and the diagnostics channel. |
+| **Remote HTTP servers** | VS Code owns the MCP transport, so the extension cannot intercept its HTTP layer. Per-server consent belongs in `resolveMcpServerDefinition` (called when the editor starts a server; the API docs explicitly allow user interaction there). The existing `HttpEndpointGuard` (`src/httpEndpointGuard.ts`) guards the extension's *own* outbound HTTP calls and can serve as the UI/consent pattern reference, but is not wired into VS Code's MCP transport. |
+| **Prompt injection via tool output** | Tool results are untrusted content. Never auto-feed tool output into system prompts; rely on the confirmation API (`prepareInvocation` → `PreparedToolInvocation.confirmationMessages`, typed `LanguageModelToolConfirmationMessages`) for destructive tools. Document that allowlisted stdio servers run with the user's OS permissions. |
 | **stdio command safety** | Validate `command` against an optional executable allowlist setting; warn (not block) when a stdio server's command is not a known package binary (npx/uvx/node/python). |
 | **Audit** | Log server registration, tool invocation count, and errors (never args/env/headers) to the existing diagnostics channel so users can review what ran. |
 
@@ -105,7 +118,7 @@ Proposed `contributes.configuration` additions (all default to disabled/empty):
 | Phase | Scope | Estimate |
 |---|---|---|
 | P1 — Config + provider skeleton | Schema, `registerMcpServerDefinitionProvider`, settings-change reactivity, deny-by-default | ~2 days |
-| P2 — Security hardening | Secret indirection, HttpEndpointGuard integration, allowlist enforcement, audit logging | ~2 days |
+| P2 — Security hardening | Secret indirection in `resolveMcpServerDefinition`, consent flow, allowlist enforcement, audit logging | ~2 days |
 | P3 — First-party tools | 1–2 `registerTool` wrappers (usage lookup, model list) with confirmations | ~1–2 days |
 | P4 — Docs + tests | Unit tests for config parsing/allowlist (node:test, mirroring `test/` patterns), user guide | ~1 day |
 
@@ -118,8 +131,8 @@ Proposed `contributes.configuration` additions (all default to disabled/empty):
 > Body draft:
 > - Implement `contributes.mcpServerDefinitionProviders` (`nanBuilders.mcp`) + `McpServerDefinitionProvider` reading `nanBuilders.mcp.*` settings.
 > - Deny-by-default: `enabled=false`, empty allowlist = no servers exposed.
-> - Secret indirection `${secret:<name>}` via SecretStorage; redaction in logs.
-> - HttpEndpointGuard consent for `http` servers.
+> - Secret indirection `${secret:<name>}` via SecretStorage, resolved in `resolveMcpServerDefinition`; redaction in logs.
+> - Consent flow for `http` servers in `resolveMcpServerDefinition` (HttpEndpointGuard as UI pattern reference).
 > - Acceptance: Given MCP disabled (default) when chatting then no MCP tools appear; given two allowlisted stdio servers when chatting then their tools are available; given a secret-indirection env value when the server starts then the literal never appears in logs.
 > - Depends on: spike review (this issue).
 
