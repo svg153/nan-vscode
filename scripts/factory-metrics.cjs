@@ -99,13 +99,14 @@ function formatLatency(minutes) {
   return `${(minutes / 60).toFixed(1)} h`;
 }
 
-function buildMetrics(state, pullRequests) {
+function buildMetrics(state, pullRequests, failedPrs) {
+  const failed = failedPrs instanceof Set ? failedPrs : new Set(failedPrs ?? []);
   const repo = state.repo ?? "unknown/unknown";
   const byRound = new Map();
   for (const task of state.tasks ?? []) {
     const round = task.round ?? 0;
     if (!byRound.has(round)) {
-      byRound.set(round, { issues: 0, prs: new Set(), open: 0, merged: 0, latencies: [], testFiles: 0, unknownPrs: 0 });
+      byRound.set(round, { issues: 0, prs: new Set(), open: 0, merged: 0, latencies: [], testFiles: 0, unknownPrs: [] });
     }
     const entry = byRound.get(round);
     if (task.issue?.number) entry.issues += 1;
@@ -114,7 +115,7 @@ function buildMetrics(state, pullRequests) {
     entry.prs.add(prNumber);
     const pr = pullRequests?.get(prNumber) ?? null;
     if (!pr) {
-      entry.unknownPrs += 1;
+      entry.unknownPrs.push(prNumber);
       continue;
     }
     if (pr.state === "MERGED") {
@@ -126,32 +127,45 @@ function buildMetrics(state, pullRequests) {
     }
     entry.testFiles += testFilesChanged(pr);
   }
+  const unknownPrs = [];
   const rows = [...byRound.entries()]
     .sort((a, b) => a[0] - b[0])
-    .map(([round, entry]) => ({
-      round,
-      issues: entry.issues,
-      prs: entry.prs.size,
-      open: entry.open,
-      merged: entry.merged,
-      avgLatency:
-        entry.latencies.length > 0
-          ? entry.latencies.reduce((sum, m) => sum + m, 0) / entry.latencies.length
-          : null,
-      testFiles: entry.testFiles,
-    }));
-  return { repo, round: state.round ?? rows.at(-1)?.round ?? 0, rows };
+    .map(([round, entry]) => {
+      unknownPrs.push(...entry.unknownPrs);
+      return {
+        round,
+        issues: entry.issues,
+        prs: entry.prs.size,
+        open: entry.open,
+        merged: entry.merged,
+        avgLatency:
+          entry.latencies.length > 0
+            ? entry.latencies.reduce((sum, m) => sum + m, 0) / entry.latencies.length
+            : null,
+        testFiles: entry.testFiles,
+        unknownPrs: entry.unknownPrs.length,
+        unknownPrList: [...entry.unknownPrs],
+      };
+    });
+  return {
+    repo,
+    round: state.round ?? rows.at(-1)?.round ?? 0,
+    rows,
+    unknownPrs,
+    ghDegraded: failed.size > 0,
+    failedPrs: [...failed],
+  };
 }
 
 function renderTable(metrics) {
   const lines = [];
   lines.push(`# Factory metrics — round ${metrics.round} (${metrics.repo})`);
   lines.push("");
-  lines.push("| Round | Issues | PRs | Open | Merged | Avg merge latency | Test files changed |");
-  lines.push("| --- | --- | --- | --- | --- | --- | --- |");
+  lines.push("| Round | Issues | PRs | Open | Merged | Avg merge latency | Test files changed | Unknown PRs |");
+  lines.push("| --- | --- | --- | --- | --- | --- | --- | --- |");
   for (const row of metrics.rows) {
     lines.push(
-      `| ${row.round} | ${row.issues} | ${row.prs} | ${row.open} | ${row.merged} | ${formatLatency(row.avgLatency)} | ${row.testFiles} |`,
+      `| ${row.round} | ${row.issues} | ${row.prs} | ${row.open} | ${row.merged} | ${formatLatency(row.avgLatency)} | ${row.testFiles} | ${row.unknownPrs ?? 0} |`,
     );
   }
   const totalIssues = metrics.rows.reduce((sum, r) => sum + r.issues, 0);
@@ -159,9 +173,19 @@ function renderTable(metrics) {
   const totalOpen = metrics.rows.reduce((sum, r) => sum + r.open, 0);
   const totalMerged = metrics.rows.reduce((sum, r) => sum + r.merged, 0);
   const totalTests = metrics.rows.reduce((sum, r) => sum + r.testFiles, 0);
+  const totalUnknown = metrics.rows.reduce((sum, r) => sum + (r.unknownPrs ?? 0), 0);
   lines.push(
-    `| **Total** | **${totalIssues}** | **${totalPrs}** | **${totalOpen}** | **${totalMerged}** | — | **${totalTests}** |`,
+    `| **Total** | **${totalIssues}** | **${totalPrs}** | **${totalOpen}** | **${totalMerged}** | — | **${totalTests}** | **${totalUnknown}** |`,
   );
+  const unknownPrs = metrics.unknownPrs ?? [];
+  if (unknownPrs.length > 0) {
+    lines.push("");
+    lines.push(`Unknown PRs: ${unknownPrs.map((n) => `#${n}`).join(", ")}`);
+  }
+  if (metrics.ghDegraded) {
+    const failedList = (metrics.failedPrs ?? []).map((n) => `#${n}`).join(", ");
+    lines.push(`⚠ gh source degraded: PR data unavailable${failedList ? ` for ${failedList}` : ""} (gh call failed; check \`gh auth status\`).`);
+  }
   lines.push("");
   return `${lines.join("\n")}\n`;
 }
@@ -176,6 +200,7 @@ function main(argv) {
   const state = loadState(statePath);
   const repo = options.repo ?? state.repo ?? null;
   const pullRequests = new Map();
+  const failedPrs = new Set();
   if (!options.offline) {
     if (!repo) throw new Error("Repository slug unknown; pass --repo <owner/name>.");
     const numbers = new Set();
@@ -184,10 +209,12 @@ function main(argv) {
       if (prNumber !== null) numbers.add(prNumber);
     }
     for (const number of numbers) {
-      pullRequests.set(number, fetchPullRequest(repo, number));
+      const pr = fetchPullRequest(repo, number);
+      if (pr === null) failedPrs.add(number);
+      pullRequests.set(number, pr);
     }
   }
-  const metrics = buildMetrics(state, pullRequests);
+  const metrics = buildMetrics(state, pullRequests, failedPrs);
   const table = renderTable(metrics);
   process.stdout.write(table);
   if (options.out) {
