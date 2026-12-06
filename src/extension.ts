@@ -7,7 +7,7 @@ import { buildCompletionModelPickItems, completionModelFromPick } from "./comple
 import { buildAvailableModelPickItems, type AvailableModelOption } from "./availableModelPicker";
 import { buildProfilePickItems, profileFromPick } from "./profilePicker";
 import { NanChatModelProvider, ModelDiscoveryError } from "./provider";
-import { formatConversationHtml, formatConversationMarkdown } from "./conversationExport";
+import { HTML_EXPORT, MARKDOWN_EXPORT, exportConversation, type ConversationExportHost } from "./conversationExportCommand";
 import { collectDiagnostics, DIAGNOSTICS_COPIED_MESSAGE, formatClipboardReport, formatConnectionOk, formatConnectionWarning, selectHostModels, type DiagnosticsInput } from "./providerDiagnostics";
 import {
   AUTO_EFFORT,
@@ -384,42 +384,12 @@ export function activate(context: vscode.ExtensionContext): {
       picker.onDidHide(() => picker.dispose());
       picker.show();
     }),
-          vscode.commands.registerCommand("nanBuilders.exportConversation", async () => {
-            const snapshot = provider.getLatestConversation();
-            if (!snapshot) {
-              vscode.window.showWarningMessage("No conversation to export yet. Start a chat first.");
-              return;
-            }
-            const markdown = formatConversationMarkdown(snapshot);
-            const uri = await vscode.window.showSaveDialog({
-              defaultUri: vscode.Uri.file(`conversation-${Date.now()}.md`),
-              filters: { Markdown: ["md"] },
-              saveLabel: "Export",
-            });
-            if (!uri) {
-              return;
-            }
-            await vscode.workspace.fs.writeFile(uri, Buffer.from(markdown, "utf-8"));
-            vscode.window.showInformationMessage(`Conversation exported to ${uri.fsPath}`);
-          }),
-          vscode.commands.registerCommand("nanBuilders.exportConversationHtml", async () => {
-            const snapshot = provider.getLatestConversation();
-            if (!snapshot) {
-              vscode.window.showWarningMessage("No conversation to export yet. Start a chat first.");
-              return;
-            }
-            const html = formatConversationHtml(snapshot);
-            const uri = await vscode.window.showSaveDialog({
-              defaultUri: vscode.Uri.file(`conversation-${Date.now()}.html`),
-              filters: { HTML: ["html"] },
-              saveLabel: "Export",
-            });
-            if (!uri) {
-              return;
-            }
-            await vscode.workspace.fs.writeFile(uri, Buffer.from(html, "utf-8"));
-            vscode.window.showInformationMessage(`Conversation exported to ${uri.fsPath}`);
-          }),
+          vscode.commands.registerCommand("nanBuilders.exportConversation", () =>
+            exportConversation(exportHost(provider), MARKDOWN_EXPORT),
+          ),
+          vscode.commands.registerCommand("nanBuilders.exportConversationHtml", () =>
+            exportConversation(exportHost(provider), HTML_EXPORT),
+          ),
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration("nanBuilders")) {
         provider.refresh();
@@ -1699,6 +1669,22 @@ async function warnLowCredits(remaining: RemainingCredits): Promise<void> {
   if (choice === SHOW_USAGE_ACTION) {
     await vscode.commands.executeCommand("nanBuilders.showUsage");
   }
+}
+
+/** Bridges the export flow to the real VS Code dialogs and file system. */
+function exportHost(provider: NanChatModelProvider): ConversationExportHost {
+  return {
+    getLatestConversation: () => provider.getLatestConversation(),
+    showSaveDialog: (dialog) =>
+      vscode.window.showSaveDialog({
+        defaultUri: vscode.Uri.file(dialog.defaultFileName),
+        filters: { [dialog.filterName]: [dialog.extension] },
+        saveLabel: dialog.saveLabel,
+      }),
+    writeFile: (uri, data) => vscode.workspace.fs.writeFile(uri, data),
+    showWarningMessage: (message) => vscode.window.showWarningMessage(message),
+    showInformationMessage: (message) => vscode.window.showInformationMessage(message),
+  };
 }
 
 function errorMessage(error: unknown): string {
