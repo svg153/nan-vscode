@@ -144,6 +144,7 @@ function createHarness(
     delete: async () => undefined,
     onDidChange: () => ({ dispose: () => undefined }),
   };
+  const profiler = new Profiler();
   const provider = new NanChatModelProvider(
     { secrets, globalState },
     {
@@ -151,11 +152,11 @@ function createHarness(
         recordedUsage += 1;
       },
     },
-      new Profiler(),
+    profiler,
     endpointAuthorizer,
     slots,
   );
-  return { provider, calls, slots, globalState, get recordedUsage() { return recordedUsage; } };
+  return { provider, calls, slots, globalState, profiler, get recordedUsage() { return recordedUsage; } };
 }
 
 function modelListResponse(body: unknown, init?: ResponseInit): Response {
@@ -870,6 +871,138 @@ test("chat cancellation skips final text and tool events buffered in the SSE dec
       });
     }
   } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("successful chat records a profiler entry with timing and token usage", async () => {
+  const originalFetch = globalThis.fetch;
+  const payload = {
+    choices: [{ delta: { content: "Hello" } }],
+    usage: { prompt_tokens: 11, completion_tokens: 7, total_tokens: 18 },
+  };
+  const harness = createHarness(async (input) =>
+    String(input).endsWith("/models")
+      ? modelListResponse({ data: [{ id: "mimo-v2.6-flash" }] })
+      : new Response(new TextEncoder().encode(`data: ${JSON.stringify(payload)}\n`)),
+  );
+  const reported: unknown[] = [];
+  try {
+    const model = await discoverChatModel(harness.provider);
+    await harness.provider.provideLanguageModelChatResponse(
+      model,
+      [],
+      { toolMode: 1 as vscode.LanguageModelChatToolMode },
+      chatProgress(reported),
+      new TestCancellationToken(),
+    );
+    assert.deepEqual(reported, [new FakeLanguageModelTextPart("Hello")]);
+    const entries = harness.profiler.getEntries();
+    assert.equal(entries.length, 1);
+    const entry = entries[0];
+    assert.ok(entry);
+    assert.equal(entry.modelId, model.id);
+    assert.ok(entry.requestLatencyMs >= 0);
+    assert.ok(entry.firstTokenMs >= 0);
+    assert.ok(entry.totalMs >= entry.firstTokenMs);
+    assert.equal(entry.promptTokens, 11);
+    assert.equal(entry.completionTokens, 7);
+    assert.ok(entry.timestamp > 0);
+  } finally {
+    harness.provider.dispose();
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("chat without text events records firstTokenMs as -1", async () => {
+  const originalFetch = globalThis.fetch;
+  const payload = {
+    choices: [{ delta: {} }],
+    usage: { prompt_tokens: 5, completion_tokens: 0, total_tokens: 5 },
+  };
+  const harness = createHarness(async (input) =>
+    String(input).endsWith("/models")
+      ? modelListResponse({ data: [{ id: "mimo-v2.6-flash" }] })
+      : new Response(new TextEncoder().encode(`data: ${JSON.stringify(payload)}\n`)),
+  );
+  const reported: unknown[] = [];
+  try {
+    const model = await discoverChatModel(harness.provider);
+    await harness.provider.provideLanguageModelChatResponse(
+      model,
+      [],
+      { toolMode: 1 as vscode.LanguageModelChatToolMode },
+      chatProgress(reported),
+      new TestCancellationToken(),
+    );
+    assert.deepEqual(reported, []);
+    const entries = harness.profiler.getEntries();
+    assert.equal(entries.length, 1);
+    const entry = entries[0];
+    assert.ok(entry);
+    assert.equal(entry.firstTokenMs, -1);
+    assert.equal(entry.promptTokens, 5);
+    assert.equal(entry.completionTokens, 0);
+  } finally {
+    harness.provider.dispose();
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("cancelled chat records no profiler entry", async () => {
+  const originalFetch = globalThis.fetch;
+  let streamController: ReadableStreamDefaultController<Uint8Array> | undefined;
+  let resolveNextRead!: () => void;
+  const nextRead = new Promise<void>((resolve) => {
+    resolveNextRead = resolve;
+  });
+  let pulls = 0;
+  const harness = createHarness(async (input, init) => {
+    if (String(input).endsWith("/models")) {
+      return modelListResponse({ data: [{ id: "mimo-v2.6-flash" }] });
+    }
+    const responseBody = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          streamController = controller;
+          pulls += 1;
+          if (pulls === 1) {
+            controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ choices: [{ delta: { content: "partial text" } }] })}`));
+          } else {
+            resolveNextRead();
+          }
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    init?.signal?.addEventListener(
+      "abort",
+      () => {
+        streamController?.close();
+      },
+      { once: true },
+    );
+    return new Response(responseBody);
+  });
+  const reported: unknown[] = [];
+  try {
+    const model = await discoverChatModel(harness.provider);
+    const token = new TestCancellationToken();
+    const response = harness.provider.provideLanguageModelChatResponse(
+      model,
+      [],
+      { toolMode: 1 as vscode.LanguageModelChatToolMode },
+      chatProgress(reported),
+      token,
+    );
+    await nextRead;
+    token.cancel();
+    await response;
+    assert.deepEqual(reported, []);
+    assert.equal(harness.recordedUsage, 0);
+    assert.equal(harness.profiler.getEntries().length, 0);
+  } finally {
+    harness.provider.dispose();
     globalThis.fetch = originalFetch;
   }
 });
