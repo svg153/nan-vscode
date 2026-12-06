@@ -6,12 +6,17 @@ import { NanInlineCompletionProvider } from "./inlineCompletionProvider";
 import { buildCompletionModelPickItems, completionModelFromPick } from "./completionModelPicker";
 import { buildAvailableModelPickItems, type AvailableModelOption } from "./availableModelPicker";
 import {
-  EXPORTED_CONVERSATION_TEXT_LIMIT,
   buildExportedConversationPickItems,
   filterExportedConversations,
   type ExportedConversationFile,
   type ExportedConversationPickItem,
 } from "./exportedConversationSearch";
+import {
+  EXPORTED_CONVERSATION_READ_CAP_BYTES,
+  indexExportedConversations,
+  isExportSearchCancelled,
+  readFileBounded,
+} from "./exportedConversationIndex";
 import { buildProfilePickItems, profileFromPick } from "./profilePicker";
 import { NanChatModelProvider, ModelDiscoveryError } from "./provider";
 import { collectDiagnostics, DIAGNOSTICS_COPIED_MESSAGE, formatClipboardReport, formatConnectionOk, formatConnectionWarning, selectHostModels, type DiagnosticsInput } from "./providerDiagnostics";
@@ -1702,41 +1707,70 @@ function isUnderDirectory(filePath: string, root: string): boolean {
 }
 
 /**
- * Lists Markdown files for the exported-conversation search (issue #417):
- * `workspace.findFiles` with the all-Markdown glob, narrowed to
+ * Lists Markdown files for the exported-conversation search (issues #417,
+ * #433): `workspace.findFiles` with the all-Markdown glob, narrowed to
  * `nanBuilders.exportDirectory` when configured. File names are never
- * assumed; only the `.md` extension is.
+ * assumed; only the `.md` extension is. Each file is read through
+ * {@link indexExportedConversations} with a per-file byte cap and a
+ * cancellation predicate, so a cancelled search aborts cleanly and large
+ * exports are never fully pulled into memory.
  */
-async function findExportedConversationFiles(): Promise<{ file: ExportedConversationFile; uri: vscode.Uri }[]> {
+async function findExportedConversationFiles(
+  isCancelled: () => boolean,
+  capBytes: number,
+): Promise<{ file: ExportedConversationFile; uri: vscode.Uri }[]> {
   const exportDirectory = toPosixPath(
     vscode.workspace.getConfiguration("nanBuilders").get<string>("exportDirectory", "").trim(),
   );
   const uris = await vscode.workspace.findFiles("**/*.md");
-  const entries: { file: ExportedConversationFile; uri: vscode.Uri }[] = [];
+  const uriByPath = new Map<string, vscode.Uri>();
+  const paths: string[] = [];
   for (const uri of uris) {
     const posixPath = toPosixPath(uri.fsPath);
     if (exportDirectory && !isUnderDirectory(posixPath, exportDirectory)) {
       continue;
     }
-    let text = "";
-    try {
-      const bytes = await vscode.workspace.fs.readFile(uri);
-      text = new TextDecoder().decode(bytes).slice(0, EXPORTED_CONVERSATION_TEXT_LIMIT);
-    } catch {
-      // Unreadable files stay searchable by name and path.
-    }
-    entries.push({ file: { path: posixPath, text }, uri });
+    uriByPath.set(posixPath, uri);
+    paths.push(posixPath);
   }
-  return entries;
+  const files = await indexExportedConversations(
+    {
+      listMarkdownFiles: async () => paths,
+      readBounded: readFileBounded,
+      isCancelled,
+    },
+    { capBytes },
+  );
+  return files.map((file) => ({ file, uri: uriByPath.get(file.path)! }));
 }
 
 /**
  * "NaN Builders: Search Exported Conversations": Quick Pick over the Markdown
  * files under the configured export directory, filterable live by text and
- * file name; selecting a row opens it with vscode.open.
+ * file name; selecting a row opens it with vscode.open. Indexing runs behind
+ * a cancellable progress notification (issue #433): cancelling aborts the
+ * search cleanly and per-file reads stay under `nanBuilders.exportSearchFileCapKb`.
  */
 async function searchExportedConversations(): Promise<void> {
-  const entries = await findExportedConversationFiles();
+  const capKb = vscode.workspace.getConfiguration("nanBuilders").get<number>("exportSearchFileCapKb", 64);
+  const capBytes =
+    Number.isFinite(capKb) && capKb > 0 ? Math.round(capKb) * 1024 : EXPORTED_CONVERSATION_READ_CAP_BYTES;
+  let entries: { file: ExportedConversationFile; uri: vscode.Uri }[];
+  try {
+    entries = await vscode.window.withProgress(
+      {
+        location: vscode.ProgressLocation.Notification,
+        title: "NaN Builders: searching exported conversations",
+        cancellable: true,
+      },
+      async (_progress, token) => findExportedConversationFiles(() => token.isCancellationRequested, capBytes),
+    );
+  } catch (error) {
+    if (isExportSearchCancelled(error)) {
+      return;
+    }
+    throw error;
+  }
   if (entries.length === 0) {
     const target =
       vscode.workspace.getConfiguration("nanBuilders").get<string>("exportDirectory", "").trim() || "the workspace";
