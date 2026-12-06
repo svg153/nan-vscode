@@ -806,10 +806,15 @@ export class NanChatModelProvider implements vscode.LanguageModelChatProvider, v
    * cannot stall discovery forever (#354).
    */
   private discoveryTimeoutSeconds(): number {
+    const config = vscode.workspace.getConfiguration("nanBuilders");
+    const discovery = config.get<number>("modelDiscoveryTimeoutSeconds");
+    if (typeof discovery === "number") {
+      return resolveTimeoutSeconds(discovery, DEFAULT_CONNECT_TIMEOUT_SECONDS);
+    }
+    // Unset discovery timeout follows the configured chat connect timeout so
+    // both share the same gateway deadline, as the setting description states (#382).
     return resolveTimeoutSeconds(
-      vscode.workspace
-        .getConfiguration("nanBuilders")
-        .get<number>("modelDiscoveryTimeoutSeconds", DEFAULT_CONNECT_TIMEOUT_SECONDS),
+      config.get<number>("connectTimeoutSeconds"),
       DEFAULT_CONNECT_TIMEOUT_SECONDS,
     );
   }

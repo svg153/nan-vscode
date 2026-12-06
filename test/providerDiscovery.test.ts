@@ -1495,3 +1495,57 @@ test("model discovery falls back to the chat connect timeout default (#354)", as
     globalThis.fetch = originalFetch;
   }
 });
+
+test("discovery follows a raised connectTimeoutSeconds when unset (#382)", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let discoverySignal: AbortSignal | undefined;
+  const { harness, originalFetch } = hangingDiscoveryHarness((signal) => {
+    discoverySignal = signal;
+  });
+  settings.set("connectTimeoutSeconds", 3);
+  try {
+    const outcome = harness.provider.provideLanguageModelChatInformation(
+      { silent: true },
+      new TestCancellationToken(),
+    );
+    await flushAsyncWork();
+    assert.ok(discoverySignal);
+    // The deadline must track the raised connect timeout, not the constant 20.
+    t.mock.timers.tick(2_999);
+    await flushAsyncWork();
+    assert.equal(discoverySignal.aborted, false);
+    t.mock.timers.tick(1);
+    await outcome;
+    assert.equal(discoverySignal.aborted, true);
+  } finally {
+    harness.provider.dispose();
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("explicit modelDiscoveryTimeoutSeconds wins over connectTimeoutSeconds (#382)", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let discoverySignal: AbortSignal | undefined;
+  const { harness, originalFetch } = hangingDiscoveryHarness((signal) => {
+    discoverySignal = signal;
+  });
+  settings.set("connectTimeoutSeconds", 60);
+  settings.set("modelDiscoveryTimeoutSeconds", 5);
+  try {
+    const outcome = harness.provider.provideLanguageModelChatInformation(
+      { silent: true },
+      new TestCancellationToken(),
+    );
+    await flushAsyncWork();
+    assert.ok(discoverySignal);
+    t.mock.timers.tick(4_999);
+    await flushAsyncWork();
+    assert.equal(discoverySignal.aborted, false);
+    t.mock.timers.tick(1);
+    await outcome;
+    assert.equal(discoverySignal.aborted, true);
+  } finally {
+    harness.provider.dispose();
+    globalThis.fetch = originalFetch;
+  }
+});
