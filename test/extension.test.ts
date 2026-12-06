@@ -24,6 +24,11 @@ interface RegisteredProvider {
   provider: unknown;
 }
 
+interface RegisteredMcpProvider {
+  providerId: string;
+  provider: unknown;
+}
+
 interface StatusBarItemMock {
   command?: string;
   text: string;
@@ -40,6 +45,7 @@ interface VscodeHarness {
   vscode: Record<string, unknown>;
   registeredCommands: RegisteredCommand[];
   registeredProviders: RegisteredProvider[];
+  registeredMcpProviders: RegisteredMcpProvider[];
   statusBarItems: StatusBarItemMock[];
 }
 
@@ -50,6 +56,7 @@ function disposable(): { dispose(): void } {
 function createVscodeHarness(): VscodeHarness {
   const registeredCommands: RegisteredCommand[] = [];
   const registeredProviders: RegisteredProvider[] = [];
+  const registeredMcpProviders: RegisteredMcpProvider[] = [];
   const statusBarItems: StatusBarItemMock[] = [];
 
   class ThemeIcon {
@@ -196,6 +203,10 @@ function createVscodeHarness(): VscodeHarness {
         registeredProviders.push({ vendor, provider });
         return disposable();
       },
+      registerMcpServerDefinitionProvider: (providerId: string, provider: unknown) => {
+        registeredMcpProviders.push({ providerId, provider });
+        return disposable();
+      },
       selectChatModels: async (_filter: unknown) => [],
     },
     env: {
@@ -208,7 +219,7 @@ function createVscodeHarness(): VscodeHarness {
     },
   };
 
-  return { vscode, registeredCommands, registeredProviders, statusBarItems };
+  return { vscode, registeredCommands, registeredProviders, registeredMcpProviders, statusBarItems };
 }
 
 type ResolveFilename = (request: string, parent: unknown, isMain?: boolean, options?: unknown) => string;
@@ -334,6 +345,14 @@ test("registers the language model chat provider under the nan-builders vendor",
   assert.equal(registeredProviders.length, 1);
   assert.equal(registeredProviders[0]?.vendor, "nan-builders");
   assert.equal(typeof registeredProviders[0]?.provider, "object");
+});
+
+test("registers the MCP server definition provider", () => {
+  assert.ok(activation, "activation smoke test must run first");
+  const { registeredMcpProviders } = activation.harness;
+  assert.equal(registeredMcpProviders.length, 1);
+  assert.equal(registeredMcpProviders[0]?.providerId, "nanBuilders.mcp");
+  assert.equal(typeof registeredMcpProviders[0]?.provider, "object");
 });
 
 test("registers every expected command", () => {
