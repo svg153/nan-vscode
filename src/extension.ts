@@ -5,6 +5,13 @@ import { HttpEndpointConsentDeniedError, HttpEndpointGuard } from "./httpEndpoin
 import { NanInlineCompletionProvider } from "./inlineCompletionProvider";
 import { buildCompletionModelPickItems, completionModelFromPick } from "./completionModelPicker";
 import { buildAvailableModelPickItems, type AvailableModelOption } from "./availableModelPicker";
+import {
+  EXPORTED_CONVERSATION_TEXT_LIMIT,
+  buildExportedConversationPickItems,
+  filterExportedConversations,
+  type ExportedConversationFile,
+  type ExportedConversationPickItem,
+} from "./exportedConversationSearch";
 import { buildProfilePickItems, profileFromPick } from "./profilePicker";
 import { NanChatModelProvider, ModelDiscoveryError } from "./provider";
 import { collectDiagnostics, DIAGNOSTICS_COPIED_MESSAGE, formatClipboardReport, formatConnectionOk, formatConnectionWarning, selectHostModels, type DiagnosticsInput } from "./providerDiagnostics";
@@ -329,6 +336,7 @@ export function activate(context: vscode.ExtensionContext): {
     vscode.commands.registerCommand("nanBuilders.switchProfile", () =>
       switchActiveProfile(provider, () => refreshAccountUsage({ force: true })),
     ),
+    vscode.commands.registerCommand("nanBuilders.searchExportedConversations", () => searchExportedConversations()),
     vscode.commands.registerCommand("nanBuilders.showUsage", () => {
       const picker = vscode.window.createQuickPick<vscode.QuickPickItem>();
       picker.title = "NaN Builders usage";
@@ -1692,6 +1700,99 @@ function errorMessage(error: unknown): string {
 
 function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === "AbortError";
+}
+
+/** Posix form of a path for case-insensitive comparisons and display. */
+function toPosixPath(filePath: string): string {
+  return filePath.replace(/\\/g, "/");
+}
+
+/**
+ * True when `filePath` (posix) lives under `root`. Absolute roots must be a
+ * path prefix; relative roots match that path segment anywhere.
+ */
+function isUnderDirectory(filePath: string, root: string): boolean {
+  const normalizedPath = filePath.toLowerCase();
+  const normalizedRoot = root.toLowerCase().replace(/\/+$/, "");
+  if (!normalizedRoot) {
+    return true;
+  }
+  if (normalizedRoot.startsWith("/") || /^[a-z]:\//i.test(normalizedRoot)) {
+    return normalizedPath === normalizedRoot || normalizedPath.startsWith(`${normalizedRoot}/`);
+  }
+  return normalizedPath.includes(`/${normalizedRoot}/`);
+}
+
+/**
+ * Lists Markdown files for the exported-conversation search (issue #417):
+ * `workspace.findFiles` with the all-Markdown glob, narrowed to
+ * `nanBuilders.exportDirectory` when configured. File names are never
+ * assumed; only the `.md` extension is.
+ */
+async function findExportedConversationFiles(): Promise<{ file: ExportedConversationFile; uri: vscode.Uri }[]> {
+  const exportDirectory = toPosixPath(
+    vscode.workspace.getConfiguration("nanBuilders").get<string>("exportDirectory", "").trim(),
+  );
+  const uris = await vscode.workspace.findFiles("**/*.md");
+  const entries: { file: ExportedConversationFile; uri: vscode.Uri }[] = [];
+  for (const uri of uris) {
+    const posixPath = toPosixPath(uri.fsPath);
+    if (exportDirectory && !isUnderDirectory(posixPath, exportDirectory)) {
+      continue;
+    }
+    let text = "";
+    try {
+      const bytes = await vscode.workspace.fs.readFile(uri);
+      text = new TextDecoder().decode(bytes).slice(0, EXPORTED_CONVERSATION_TEXT_LIMIT);
+    } catch {
+      // Unreadable files stay searchable by name and path.
+    }
+    entries.push({ file: { path: posixPath, text }, uri });
+  }
+  return entries;
+}
+
+/**
+ * "NaN Builders: Search Exported Conversations": Quick Pick over the Markdown
+ * files under the configured export directory, filterable live by text and
+ * file name; selecting a row opens it with vscode.open.
+ */
+async function searchExportedConversations(): Promise<void> {
+  const entries = await findExportedConversationFiles();
+  if (entries.length === 0) {
+    const target =
+      vscode.workspace.getConfiguration("nanBuilders").get<string>("exportDirectory", "").trim() || "the workspace";
+    void vscode.window.showWarningMessage(
+      `NaN Builders: no exported Markdown conversations found under ${target}. ` +
+        "Export a conversation first, or adjust the nanBuilders.exportDirectory setting.",
+    );
+    return;
+  }
+  const picker = vscode.window.createQuickPick<ExportedConversationPickItem>();
+  picker.title = "Search exported conversations";
+  const update = (query: string): void => {
+    const matches = filterExportedConversations(
+      entries.map((entry) => entry.file),
+      query,
+    );
+    picker.items = buildExportedConversationPickItems(matches);
+    picker.placeholder = matches.length === 0 ? "No exported conversations match." : "Filter by text or file name.";
+  };
+  picker.onDidChangeValue(update);
+  update("");
+  picker.onDidAccept(() => {
+    const selected = picker.selectedItems[0];
+    if (!selected) {
+      return;
+    }
+    picker.hide();
+    const entry = entries.find((candidate) => candidate.file.path === selected.path);
+    if (entry) {
+      void vscode.commands.executeCommand("vscode.open", entry.uri);
+    }
+  });
+  picker.onDidHide(() => picker.dispose());
+  picker.show();
 }
 
 export function deactivate(): void {}

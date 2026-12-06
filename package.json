@@ -46,7 +46,8 @@
     "onCommand:nanBuilders.copyDiagnostics",
     "onCommand:nanBuilders.setCompletionModel",
     "onCommand:nanBuilders.switchProfile",
-        "onCommand:nanBuilders.showAuditEvents"
+    "onCommand:nanBuilders.showAuditEvents",
+    "onCommand:nanBuilders.searchExportedConversations"
   ],
   "main": "./out/src/extension.js",
   "contributes": {
@@ -126,11 +127,16 @@
         "command": "nanBuilders.copyDiagnostics",
         "category": "NaN Builders",
         "title": "Copy Diagnostics Report"
-            },
-            {
-              "command": "nanBuilders.showAuditEvents",
-              "category": "NaN Builders",
-              "title": "Show Audit Events"
+      },
+      {
+        "command": "nanBuilders.showAuditEvents",
+        "category": "NaN Builders",
+        "title": "Show Audit Events"
+      },
+      {
+        "command": "nanBuilders.searchExportedConversations",
+        "category": "NaN Builders",
+        "title": "Search Exported Conversations"
       }
     ],
     "configuration": {
@@ -279,6 +285,11 @@
                   "default": false,
                   "scope": "machine",
                   "markdownDescription": "Opt-in failover for chat requests. When a profile's key is rate limited (`rate_limit_exceeded`), the request is retried **once** with the next configured profile that has its own key, and the throttled key cools down for the gateway's `Retry-After` (60 s when absent, capped at 300 s). Off by default: routing stays fixed. Use it only with accounts you own and pay for — NaN issues one personal, non-transferable key per member, and several keys do not pool into a larger allowance. Billing failures (`insufficient_quota`) and authentication failures never fail over."
+                                  },
+                                  "nanBuilders.exportDirectory": {
+                                    "type": "string",
+                                    "default": "",
+                                    "description": "Directory where exported conversation Markdown files are stored, searched by NaN Builders: Search Exported Conversations. Absolute paths (for example C:/exports or /home/user/exports) are matched as a path prefix; a relative path matches that segment anywhere in the workspace file paths. Empty searches every Markdown file in the workspace."
                 }
       }
     }
