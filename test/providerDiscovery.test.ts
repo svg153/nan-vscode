@@ -1418,3 +1418,80 @@ test("retries on the same key before the opt-in failover hops to another profile
     globalThis.fetch = originalFetch;
   }
 });
+function hangingDiscoveryHarness(onSignal: (signal: AbortSignal) => void) {
+  const originalFetch = globalThis.fetch;
+  const harness = createHarness((_input, init) => {
+    const signal = init?.signal as AbortSignal;
+    onSignal(signal);
+    return new Promise<Response>((_resolve, reject) => {
+      signal.addEventListener(
+        "abort",
+        () => {
+          const error = new Error("This operation was aborted");
+          error.name = "AbortError";
+          reject(error);
+        },
+        { once: true },
+      );
+    });
+  });
+  return { harness, originalFetch };
+}
+
+test("a hung gateway aborts model discovery at the configured timeout (#354)", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let discoverySignal: AbortSignal | undefined;
+  const { harness, originalFetch } = hangingDiscoveryHarness((signal) => {
+    discoverySignal = signal;
+  });
+  settings.set("modelDiscoveryTimeoutSeconds", 5);
+  try {
+    const outcome = harness.provider.provideLanguageModelChatInformation(
+      { silent: true },
+      new TestCancellationToken(),
+    );
+    await flushAsyncWork();
+    assert.ok(discoverySignal);
+    t.mock.timers.tick(4_999);
+    await flushAsyncWork();
+    assert.equal(discoverySignal.aborted, false);
+    t.mock.timers.tick(1);
+    const models = await outcome;
+    assert.equal(discoverySignal.aborted, true);
+    // The timeout ends discovery as a failure, so the curated catalog takes
+    // over and is marked as not live-verified instead of caching an empty list.
+    assert.ok(models.length >= 1);
+    assert.equal(models[0]!.detail, "NaN Builders - not live-verified");
+    assert.match(String(models[0]!.tooltip), /not verified/i);
+  } finally {
+    harness.provider.dispose();
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("model discovery falls back to the chat connect timeout default (#354)", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let discoverySignal: AbortSignal | undefined;
+  const { harness, originalFetch } = hangingDiscoveryHarness((signal) => {
+    discoverySignal = signal;
+  });
+  try {
+    const outcome = harness.provider.provideLanguageModelChatInformation(
+      { silent: true },
+      new TestCancellationToken(),
+    );
+    await flushAsyncWork();
+    assert.ok(discoverySignal);
+    // DEFAULT_CONNECT_TIMEOUT_SECONDS is 20; the deadline must be honored
+    // exactly, not earlier (a normal response is never cut off).
+    t.mock.timers.tick(19_999);
+    await flushAsyncWork();
+    assert.equal(discoverySignal.aborted, false);
+    t.mock.timers.tick(1);
+    await outcome;
+    assert.equal(discoverySignal.aborted, true);
+  } finally {
+    harness.provider.dispose();
+    globalThis.fetch = originalFetch;
+  }
+});

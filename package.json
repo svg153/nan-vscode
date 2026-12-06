@@ -157,6 +157,13 @@
           "maximum": 3600,
           "description": "Maximum silence between streamed chunks before a chat request is aborted as timed out. The timer restarts on every chunk, so slow but alive streams are never cut off by a total deadline. Raise it for models with long silent reasoning phases."
         },
+        "nanBuilders.modelDiscoveryTimeoutSeconds": {
+          "type": "number",
+          "default": 20,
+          "minimum": 1,
+          "maximum": 3600,
+          "description": "Seconds to wait for model discovery (GET /models) to respond before aborting with a timeout. Defaults to the same value as nanBuilders.connectTimeoutSeconds so discovery and chat share the same gateway deadline. Raise it for slow or distant endpoints."
+        },
         "nanBuilders.maxParallelRequests": {
           "type": "number",
           "default": 7,

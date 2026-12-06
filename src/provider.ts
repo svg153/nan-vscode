@@ -800,10 +800,32 @@ export class NanChatModelProvider implements vscode.LanguageModelChatProvider, v
     this.changedEmitter.fire();
   }
 
+  /**
+   * `nanBuilders.modelDiscoveryTimeoutSeconds`, clamped like the chat
+   * deadlines and defaulting to the same connect timeout so a hung gateway
+   * cannot stall discovery forever (#354).
+   */
+  private discoveryTimeoutSeconds(): number {
+    return resolveTimeoutSeconds(
+      vscode.workspace
+        .getConfiguration("nanBuilders")
+        .get<number>("modelDiscoveryTimeoutSeconds", DEFAULT_CONNECT_TIMEOUT_SECONDS),
+      DEFAULT_CONNECT_TIMEOUT_SECONDS,
+    );
+  }
+
   private async fetchModelIds(apiKey: string, token: vscode.CancellationToken): Promise<DiscoveredModel[]> {
     const startedAt = Date.now();
     diagnostic("models.fetch.begin", { cancelled: token.isCancellationRequested });
     const cancellation = cancellationSignal(token);
+    // The connect deadline aborts the request; `timedOut` keeps the catch below
+    // from mistaking the resulting AbortError for a user cancellation.
+    const timeoutSeconds = this.discoveryTimeoutSeconds();
+    let timedOut = false;
+    const deadline = setTimeout(() => {
+      timedOut = true;
+      cancellation.abort();
+    }, timeoutSeconds * 1000);
     let response: Response;
     let body: ModelListResponse;
     try {
@@ -841,9 +863,17 @@ export class NanChatModelProvider implements vscode.LanguageModelChatProvider, v
         elapsedMs: Date.now() - startedAt,
         errorName: error instanceof Error ? error.name : typeof error,
         cancelled: token.isCancellationRequested,
+        timedOut,
       });
+      if (timedOut) {
+        throw new ModelDiscoveryError(
+          `Model discovery timed out after ${timeoutSeconds} seconds waiting for the gateway. ` +
+            "Raise nanBuilders.modelDiscoveryTimeoutSeconds for a slower endpoint.",
+        );
+      }
       throw error;
     } finally {
+      clearTimeout(deadline);
       cancellation.dispose();
     }
 
