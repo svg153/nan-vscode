@@ -331,6 +331,14 @@ test("redactSensitive redacts URL credential params without eating the rest of t
   );
 });
 
+test("redactSensitive redacts always-credential URL params whatever their value shape", () => {
+  // None of these keywords is in the strict \`=\` list, so only the URL rule can catch them.
+  assert.equal(redactSensitive("https://host/?authorization=abc"), "https://host/?authorization=[REDACTED]");
+  assert.equal(redactSensitive("https://host/?signature=xyz"), "https://host/?signature=[REDACTED]");
+  assert.equal(redactSensitive("https://host/?bearer=x"), "https://host/?bearer=[REDACTED]");
+  assert.equal(redactSensitive("https://host/?id_token=abc&ext=1"), "https://host/?id_token=[REDACTED]&ext=1");
+});
+
 test("redactSensitive shape-gates generic URL params so documentation URLs stay readable", () => {
   assert.equal(
     redactSensitive("https://api.example.com/v1?key=AIzaSyB1234567890abcdefg"),

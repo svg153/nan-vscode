@@ -123,7 +123,7 @@ export function redactSensitive(text: string): string {
       if (/\[REDACTED/.test(value)) {
         return match;
       }
-      const name = normalizeUrlParam(prefix.replace(/^[?&#]/, ""));
+      const name = normalizeUrlParam(prefix.replace(/^[?&#]/, "").replace(/=$/, ""));
       if (URL_ALWAYS_REDACTED_PARAMS.has(name) || isSecretShapedUrlValue(value)) {
         return `${prefix}[REDACTED]`;
       }
