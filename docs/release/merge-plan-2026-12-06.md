@@ -43,7 +43,13 @@ documento manda en caso de conflicto**.
 
 ## Cómo regenerar el snapshot
 
-El plan es regenerable con el estado real de GitHub:
+La tabla se regenera con `node scripts/merge-plan.cjs` (escribe entre los
+marcadores `<!-- merge-plan:start -->` / `<!-- merge-plan:end -->`).
+`--check` sale en 1 si la tabla no coincide con las PRs abiertas, y `--dry`
+imprime la tabla sin tocar el documento. El script solo necesita `gh`
+autenticado en el repo.
+
+Manualmente, el plan es regenerable con el estado real de GitHub:
 
 ```bash
 gh pr list --repo svg153/nan-vscode --state open --limit 500 \
@@ -55,22 +61,19 @@ rama de otro PR abierto). El orden es una ordenación topológica (Kahn) determi
 base `main`, y dentro de cada nivel, por número de PR ascendente. Los PRs renovate/dependabot con base
 `main` son independientes entre sí y pueden mergearse en cualquier orden relativo.
 
-## Tabla de PRs abiertos (117, orden topológico)
+## Tabla de PRs abiertos (141, orden topológico)
 
-Columnas: **Pos** = posición sugerida de merge; **Base** = rama base del PR; **Base PR** = PR dueño de esa
-rama base (`main` si la base es la rama principal); **Depende de** = PRs abiertos de los que depende
-directamente; **Mergeable** = estado reportado por GitHub en el momento del snapshot.
-
+<!-- merge-plan:start -->
 | Pos | PR | Título | Base | Base PR | Depende de | Mergeable |
-| --- | -- | ------ | ---- | ------- | ---------- | --------- |
-| 1 | [#157](https://github.com/svg153/nan-vscode/pull/157) | feat(usage): expose reported token usage to supported VS Code Chat hosts | `main` | main | — | UNKNOWN |
-| 2 | [#223](https://github.com/svg153/nan-vscode/pull/223) | feat(usage): add clear local usage history command with confirmation | `main` | main | — | UNKNOWN |
-| 3 | [#224](https://github.com/svg153/nan-vscode/pull/224) | feat(completion): show inline completion status in the status bar | `main` | main | — | UNKNOWN |
-| 4 | [#225](https://github.com/svg153/nan-vscode/pull/225) | feat(completion): make inline completion context size configurable | `main` | main | — | UNKNOWN |
-| 5 | [#226](https://github.com/svg153/nan-vscode/pull/226) | feat(completion): add a command to toggle inline completions without losing t… | `main` | main | — | UNKNOWN |
-| 6 | [#227](https://github.com/svg153/nan-vscode/pull/227) | fix(lint): wire oxlint into npm scripts, CI, and Dockerfile | `main` | main | — | UNKNOWN |
-| 7 | [#228](https://github.com/svg153/nan-vscode/pull/228) | chore(repo): ignore factory artifacts and declare engines.node | `main` | main | — | UNKNOWN |
-| 8 | [#229](https://github.com/svg153/nan-vscode/pull/229) | ci(deps): fail dependency audit on critical advisories | `main` | main | — | UNKNOWN |
+|-----|----|--------|------|---------|------------|-----------|
+| 1 | [#157](https://github.com/svg153/nan-vscode/pull/157) | feat(usage): expose reported token usage to supported VS Code Chat hosts | `main` | main | — | MERGEABLE |
+| 2 | [#223](https://github.com/svg153/nan-vscode/pull/223) | feat(usage): add clear local usage history command with confirmation | `main` | main | — | MERGEABLE |
+| 3 | [#224](https://github.com/svg153/nan-vscode/pull/224) | feat(completion): show inline completion status in the status bar | `main` | main | — | MERGEABLE |
+| 4 | [#225](https://github.com/svg153/nan-vscode/pull/225) | feat(completion): make inline completion context size configurable | `main` | main | — | MERGEABLE |
+| 5 | [#226](https://github.com/svg153/nan-vscode/pull/226) | feat(completion): add a command to toggle inline completions without losing the model set… | `main` | main | — | MERGEABLE |
+| 6 | [#227](https://github.com/svg153/nan-vscode/pull/227) | fix(lint): wire oxlint into npm scripts, CI, and Dockerfile | `main` | main | — | MERGEABLE |
+| 7 | [#228](https://github.com/svg153/nan-vscode/pull/228) | chore(repo): ignore factory artifacts and declare engines.node | `main` | main | — | MERGEABLE |
+| 8 | [#229](https://github.com/svg153/nan-vscode/pull/229) | ci(deps): fail dependency audit on critical advisories | `main` | main | — | MERGEABLE |
 | 9 | [#230](https://github.com/svg153/nan-vscode/pull/230) | ci(plugin): lint the Copilot App plugin with oxlint in CI | `task/issue-217` | #227 | #227 | MERGEABLE |
 | 10 | [#231](https://github.com/svg153/nan-vscode/pull/231) | refactor(extension): decompose extension.ts into command modules | `task/issue-217` | #227 | #227 | MERGEABLE |
 | 11 | [#232](https://github.com/svg153/nan-vscode/pull/232) | test(coverage): raise coverage ratchet to 80% and cover split modules | `task/issue-221` | #231 | #231 | MERGEABLE |
@@ -95,7 +98,7 @@ directamente; **Mergeable** = estado reportado por GitHub en el momento del snap
 | 30 | [#273](https://github.com/svg153/nan-vscode/pull/273) | docs(deps): triaje de PRs de Renovate obsoletos (#210, #213-#216, #166) | `main` | main | — | MERGEABLE |
 | 31 | [#274](https://github.com/svg153/nan-vscode/pull/274) | test(openai): add unit tests for openai/request.ts | `main` | main | — | MERGEABLE |
 | 32 | [#275](https://github.com/svg153/nan-vscode/pull/275) | chore(provider): alinear loopback set entre extensión y plugin | `main` | main | — | MERGEABLE |
-| 33 | [#277](https://github.com/svg153/nan-vscode/pull/277) | refactor(extension): rework the split decomposition onto the feature stack (#… | `task/issue-235` | #243 | #243 | MERGEABLE |
+| 33 | [#277](https://github.com/svg153/nan-vscode/pull/277) | refactor(extension): rework the split decomposition onto the feature stack (#238) | `task/issue-235` | #243 | #243 | MERGEABLE |
 | 34 | [#278](https://github.com/svg153/nan-vscode/pull/278) | docs(release): document merge order for stacked PRs (#268) | `task/issue-253` | #262 | #262 | MERGEABLE |
 | 35 | [#286](https://github.com/svg153/nan-vscode/pull/286) | fix(docs): correct inline completions claim in NAN-DOCS-INTEGRATION | `task/issue-19` | #271 | #271 | MERGEABLE |
 | 36 | [#287](https://github.com/svg153/nan-vscode/pull/287) | test(decomposition): add toggleInlineCompletions to PUBLIC_COMMANDS guard | `task/issue-238` | #277 | #277 | MERGEABLE |
@@ -107,15 +110,15 @@ directamente; **Mergeable** = estado reportado por GitHub en el momento del snap
 | 42 | [#305](https://github.com/svg153/nan-vscode/pull/305) | docs(deps): add DEPENDENCY-OVERRIDES.md | `main` | main | — | MERGEABLE |
 | 43 | [#306](https://github.com/svg153/nan-vscode/pull/306) | docs(provider): add PLUGIN-PARITY.md | `main` | main | — | MERGEABLE |
 | 44 | [#307](https://github.com/svg153/nan-vscode/pull/307) | chore(ci): add dependency integrity verification | `main` | main | — | MERGEABLE |
-| 45 | [#308](https://github.com/svg153/nan-vscode/pull/308) | feat(ci): add oxlint for static analysis (#300) | `main` | main | — | CONFLICTING |
+| 45 | [#308](https://github.com/svg153/nan-vscode/pull/308) | feat(ci): add oxlint for static analysis (#300) | `main` | main | — | MERGEABLE |
 | 46 | [#309](https://github.com/svg153/nan-vscode/pull/309) | test(provider): add edge-case coverage for model discovery (#302) | `task/issue-300-oxlint` | #308 | #308 | MERGEABLE |
 | 47 | [#315](https://github.com/svg153/nan-vscode/pull/315) | fix(docs): corregir DEPENDENCY-OVERRIDES.md para referenciar overrides reales | `task/issue-301` | #305 | #305 | MERGEABLE |
 | 48 | [#319](https://github.com/svg153/nan-vscode/pull/319) | fix(ci): ejecutar verify-deps antes de npm ci | `task/issue-304` | #307 | #307 | MERGEABLE |
 | 49 | [#320](https://github.com/svg153/nan-vscode/pull/320) | chore(usage): extraer datos de cuota a modulo de datos | `main` | main | — | MERGEABLE |
 | 50 | [#321](https://github.com/svg153/nan-vscode/pull/321) | chore(ci): añadir análisis estático de seguridad (CodeQL) | `main` | main | — | MERGEABLE |
 | 51 | [#332](https://github.com/svg153/nan-vscode/pull/332) | chore(deps): update dependency minimatch to v11.0.10 [security] | `main` | main | — | MERGEABLE |
-| 52 | [#333](https://github.com/svg153/nan-vscode/pull/333) | chore(deps-dev): bump cross-spawn from 7.0.6 to 7.1.2 in the npm_and_yarn gro… | `main` | main | — | MERGEABLE |
-| 53 | [#334](https://github.com/svg153/nan-vscode/pull/334) | feat(completion): add keybindings for inline toggle, provider status and diag… | `main` | main | — | MERGEABLE |
+| 52 | [#333](https://github.com/svg153/nan-vscode/pull/333) | chore(deps-dev): bump cross-spawn from 7.0.6 to 7.1.2 in the npm_and_yarn group across 1 … | `main` | main | — | MERGEABLE |
+| 53 | [#334](https://github.com/svg153/nan-vscode/pull/334) | feat(completion): add keybindings for inline toggle, provider status and diagnostics | `main` | main | — | MERGEABLE |
 | 54 | [#335](https://github.com/svg153/nan-vscode/pull/335) | docs(security): add SECURITY.md with disclosure policy and README link | `main` | main | — | MERGEABLE |
 | 55 | [#336](https://github.com/svg153/nan-vscode/pull/336) | chore(ci): run actionlint over GitHub workflows | `main` | main | — | MERGEABLE |
 | 56 | [#337](https://github.com/svg153/nan-vscode/pull/337) | chore(deps): configure Dependabot for npm and github-actions | `main` | main | — | MERGEABLE |
@@ -139,24 +142,24 @@ directamente; **Mergeable** = estado reportado por GitHub en el momento del snap
 | 74 | [#372](https://github.com/svg153/nan-vscode/pull/372) | test(provider): cover profiler.record integration in streamChat | `task/issue-330` | #341 | #341 | MERGEABLE |
 | 75 | [#373](https://github.com/svg153/nan-vscode/pull/373) | feat(provider): add deny-by-default MCP server definition provider | `task/issue-331` | #342 | #342 | MERGEABLE |
 | 76 | [#374](https://github.com/svg153/nan-vscode/pull/374) | feat(provider): persist profiler window and add latency trends | `task/issue-330` | #341 | #341 | MERGEABLE |
-| 77 | [#375](https://github.com/svg153/nan-vscode/pull/375) | chore(config): activate setReasoningEffort command and normalize package.json… | `task/issue-351` | #367 | #367 | MERGEABLE |
-| 78 | [#376](https://github.com/svg153/nan-vscode/pull/376) | feat(provider): harden MCP server resolution with secret indirection, consent… | `task/issue-345` | #373 | #373 | MERGEABLE |
-| 79 | [#386](https://github.com/svg153/nan-vscode/pull/386) | fix(mcp): dedup in-flight consent prompts and audit unresolved secret placeho… | `task/issue-346` | #376 | #376 | MERGEABLE |
+| 77 | [#375](https://github.com/svg153/nan-vscode/pull/375) | chore(config): activate setReasoningEffort command and normalize package.json indentation | `task/issue-351` | #367 | #367 | MERGEABLE |
+| 78 | [#376](https://github.com/svg153/nan-vscode/pull/376) | feat(provider): harden MCP server resolution with secret indirection, consent and audit | `task/issue-345` | #373 | #373 | MERGEABLE |
+| 79 | [#386](https://github.com/svg153/nan-vscode/pull/386) | fix(mcp): dedup in-flight consent prompts and audit unresolved secret placeholders | `task/issue-346` | #376 | #376 | MERGEABLE |
 | 80 | [#387](https://github.com/svg153/nan-vscode/pull/387) | docs(security): record http-only consent decision for HttpEndpointGuard | `task/issue-377` | #386 | #386 | MERGEABLE |
 | 81 | [#388](https://github.com/svg153/nan-vscode/pull/388) | fix(export): broaden redactSensitive to GitHub PATs, JWTs and base64 secrets | `task/issue-353` | #362 | #362 | MERGEABLE |
 | 82 | [#389](https://github.com/svg153/nan-vscode/pull/389) | feat(mcp): add a command to revoke persisted MCP server trust | `task/issue-377` | #386 | #386 | MERGEABLE |
 | 83 | [#390](https://github.com/svg153/nan-vscode/pull/390) | feat(profiler): wire Profiler.clear() to a palette command | `task/issue-350` | #374 | #374 | MERGEABLE |
 | 84 | [#391](https://github.com/svg153/nan-vscode/pull/391) | fix(provider): make discovery timeout follow connectTimeoutSeconds | `task/issue-354` | #363 | #363 | MERGEABLE |
 | 85 | [#392](https://github.com/svg153/nan-vscode/pull/392) | test(extension): assert MCP provider registration in activation smoke | `task/issue-346` | #376 | #376 | MERGEABLE |
-| 86 | [#393](https://github.com/svg153/nan-vscode/pull/393) | feat(export): gate conversation recording behind a setting and document reten… | `task/issue-379` | #388 | #388 | MERGEABLE |
+| 86 | [#393](https://github.com/svg153/nan-vscode/pull/393) | feat(export): gate conversation recording behind a setting and document retention | `task/issue-379` | #388 | #388 | MERGEABLE |
 | 87 | [#403](https://github.com/svg153/nan-vscode/pull/403) | fix(deps): pin cross-spawn override ^7.1.1 and triage bundled advisories | `main` | main | — | MERGEABLE |
 | 88 | [#404](https://github.com/svg153/nan-vscode/pull/404) | perf(export): replace quadratic base64 lookahead with single-pass match | `task/issue-384` | #393 | #393 | MERGEABLE |
 | 89 | [#405](https://github.com/svg153/nan-vscode/pull/405) | fix(security): redact query strings and secret shapes in diagnostic sink | `task/issue-380` | #389 | #389 | MERGEABLE |
 | 90 | [#406](https://github.com/svg153/nan-vscode/pull/406) | test(export): assert recording is skipped when recordConversations is off | `task/issue-384` | #393 | #393 | MERGEABLE |
 | 91 | [#407](https://github.com/svg153/nan-vscode/pull/407) | docs: clarify recordConversations retention wording and fix test hygiene (#402) | `task/issue-384` | #393 | #393 | MERGEABLE |
-| 92 | [#408](https://github.com/svg153/nan-vscode/pull/408) | feat(export): extend redactSensitive to Azure connection strings and key=valu… | `task/issue-395` | #404 | #404 | MERGEABLE |
+| 92 | [#408](https://github.com/svg153/nan-vscode/pull/408) | feat(export): extend redactSensitive to Azure connection strings and key=value secrets (#… | `task/issue-395` | #404 | #404 | MERGEABLE |
 | 93 | [#409](https://github.com/svg153/nan-vscode/pull/409) | fix(mcp): close the revoke-vs-in-flight-consent race in persistTrust (#400) | `task/issue-397` | #405 | #405 | MERGEABLE |
-| 94 | [#410](https://github.com/svg153/nan-vscode/pull/410) | test(security): add regression suite for secret leakage in audit, logs and tr… | `task/issue-397` | #405 | #405 | MERGEABLE |
+| 94 | [#410](https://github.com/svg153/nan-vscode/pull/410) | test(security): add regression suite for secret leakage in audit, logs and trust (#399) | `task/issue-397` | #405 | #405 | MERGEABLE |
 | 95 | [#411](https://github.com/svg153/nan-vscode/pull/411) | chore(mcp): dedup the secretStoreMissing audit event per server label (#401) | `task/issue-400` | #409 | #409 | MERGEABLE |
 | 96 | [#421](https://github.com/svg153/nan-vscode/pull/421) | chore(governance): add round metrics summary script to factory results | `main` | main | — | MERGEABLE |
 | 97 | [#422](https://github.com/svg153/nan-vscode/pull/422) | feat(chat): search exported conversation Markdown files | `main` | main | — | MERGEABLE |
@@ -173,13 +176,38 @@ directamente; **Mergeable** = estado reportado por GitHub en el momento del snap
 | 108 | [#443](https://github.com/svg153/nan-vscode/pull/443) | fix(diagnostics): scrub JSON-escaped user paths in the diagnostics bundle | `task/issue-420` | #425 | #425 | MERGEABLE |
 | 109 | [#444](https://github.com/svg153/nan-vscode/pull/444) | docs(readme): document round-10 export, audit, and diagnostics-bundle commands | `task/issue-420` | #425 | #425 | MERGEABLE |
 | 110 | [#445](https://github.com/svg153/nan-vscode/pull/445) | feat(metrics): surface unknownPrs and gh degradation in factory-metrics | `task/issue-418` | #421 | #421 | MERGEABLE |
-| 111 | [#446](https://github.com/svg153/nan-vscode/pull/446) | perf(search): add cancellation and bounded lazy reads to exported conversatio… | `task/issue-417` | #422 | #422 | MERGEABLE |
+| 111 | [#446](https://github.com/svg153/nan-vscode/pull/446) | perf(search): add cancellation and bounded lazy reads to exported conversation search | `task/issue-417` | #422 | #422 | MERGEABLE |
 | 112 | [#447](https://github.com/svg153/nan-vscode/pull/447) | test(activation): cover round-10 command handlers end-to-end (#432) | `task/issue-432-integration` | main | — | MERGEABLE |
 | 113 | [#448](https://github.com/svg153/nan-vscode/pull/448) | feat(audit): persist audit events across sessions with label and date filters | `task/issue-416` | #424 | #424 | MERGEABLE |
 | 114 | [#458](https://github.com/svg153/nan-vscode/pull/458) | test(release): compute the usage-history date once in the stabilized test | `task/issue-439` | #441 | #441 | MERGEABLE |
 | 115 | [#459](https://github.com/svg153/nan-vscode/pull/459) | fix(provider): remove dead restore guard in setAuditPersistence | `task/issue-435` | #448 | #448 | MERGEABLE |
 | 116 | [#460](https://github.com/svg153/nan-vscode/pull/460) | fix(provider): enforce the documented 1-10240 clamp on exportSearchFileCapKb | `task/issue-433` | #446 | #446 | MERGEABLE |
-| 117 | [#461](https://github.com/svg153/nan-vscode/pull/461) | fix(provider): evitar que un secreto tras el marcador [REDACTED] sobreviva a … | `task/issue-430` | #442 | #442 | MERGEABLE |
+| 117 | [#461](https://github.com/svg153/nan-vscode/pull/461) | fix(provider): evitar que un secreto tras el marcador [REDACTED] sobreviva a la redacción | `task/issue-430` | #442 | #442 | MERGEABLE |
+| 118 | [#462](https://github.com/svg153/nan-vscode/pull/462) | chore(release): clear critical cross-spawn alert and triage Dependabot baseline (#450) | `main` | main | — | MERGEABLE |
+| 119 | [#463](https://github.com/svg153/nan-vscode/pull/463) | ci(test): decouple test:insiders from npm run check gate | `main` | main | — | MERGEABLE |
+| 120 | [#464](https://github.com/svg153/nan-vscode/pull/464) | chore(governance): add dated merge plan for the open PR stack (#457) | `main` | main | — | MERGEABLE |
+| 121 | [#465](https://github.com/svg153/nan-vscode/pull/465) | fix(governance): align manifest activationEvents with PUBLIC_COMMANDS | `main` | main | — | MERGEABLE |
+| 122 | [#466](https://github.com/svg153/nan-vscode/pull/466) | test(governance): add window.withProgress to the harness vscode mock | `task/issue-451` | #460 | #460 | MERGEABLE |
+| 123 | [#475](https://github.com/svg153/nan-vscode/pull/475) | docs(deps): correct audit high/critical counts and Dependabot totals (#469) | `task/issue-450` | #462 | #462 | MERGEABLE |
+| 124 | [#476](https://github.com/svg153/nan-vscode/pull/476) | ci(security): add OpenSSF Scorecard weekly workflow with minimal permissions | `main` | main | — | MERGEABLE |
+| 125 | [#477](https://github.com/svg153/nan-vscode/pull/477) | docs(ci): correct stale merge-gate reference in copilot-triage.md | `main` | main | — | MERGEABLE |
+| 126 | [#478](https://github.com/svg153/nan-vscode/pull/478) | fix(governance): extend PUBLIC_COMMANDS guard to onCommand registrations in extension.ts | `task/issue-455` | #465 | #465 | MERGEABLE |
+| 127 | [#479](https://github.com/svg153/nan-vscode/pull/479) | feat(export): exportar conversaciones a HTML con estilos embebidos | `task/issue-430` | #442 | #442 | MERGEABLE |
+| 128 | [#480](https://github.com/svg153/nan-vscode/pull/480) | docs(security): decide marker-less key: value secret redaction policy | `main` | main | — | MERGEABLE |
+| 129 | [#481](https://github.com/svg153/nan-vscode/pull/481) | docs(release): add dated drain report for wave 1 of the PR stack (#474) | `task/issue-457` | #464 | #464 | MERGEABLE |
+| 130 | [#482](https://github.com/svg153/nan-vscode/pull/482) | feat(ui): show active model and context usage in the status bar | `main` | main | — | MERGEABLE |
+| 131 | [#491](https://github.com/svg153/nan-vscode/pull/491) | test(provider): pin complete redaction of multiple credential query params | `main` | main | — | MERGEABLE |
+| 132 | [#492](https://github.com/svg153/nan-vscode/pull/492) | ci(governance): guard workflow uses pinning and minimal permissions | `main` | main | — | MERGEABLE |
+| 133 | [#493](https://github.com/svg153/nan-vscode/pull/493) | test(export): cover the export commands around the save dialog | `task/issue-471` | #479 | #479 | MERGEABLE |
+| 134 | [#494](https://github.com/svg153/nan-vscode/pull/494) | ci(security): keep the two scorecard destinations distinct | `task/issue-473` | #476 | #476 | MERGEABLE |
+| 135 | [#495](https://github.com/svg153/nan-vscode/pull/495) | fix(ui): seed the model status bar from completionModel at activation | `task/issue-472` | #482 | #482 | MERGEABLE |
+| 136 | [#496](https://github.com/svg153/nan-vscode/pull/496) | fix(security): redact credentials embedded in URLs in exports | `task/issue-471` | #479 | #479 | MERGEABLE |
+| 137 | [#497](https://github.com/svg153/nan-vscode/pull/497) | fix(governance): sync PUBLIC_COMMANDS with the export stack | `task/issue-474` | #481 | #481 | MERGEABLE |
+| 138 | [#498](https://github.com/svg153/nan-vscode/pull/498) | docs(deps): renew the 2026-12-02 redaction exceptions to 2027-01-06 | `task/issue-469` | #475 | #475 | MERGEABLE |
+| 139 | [#505](https://github.com/svg153/nan-vscode/pull/505) | test(governance): close the workflow guard syntax gaps | `task/issue-490` | #492 | #492 | MERGEABLE |
+| 140 | [#506](https://github.com/svg153/nan-vscode/pull/506) | ci(security): align scorecard triggers with the OSSF template | `task/issue-473` | #476 | #476 | MERGEABLE |
+| 141 | [#507](https://github.com/svg153/nan-vscode/pull/507) | docs(readme): document what the export redactor covers | `task/issue-471` | #479 | #479 | MERGEABLE |
+<!-- merge-plan:end -->
 
 ## Cadenas (stacks) principales
 
@@ -209,3 +237,4 @@ el snapshot con el comando de arriba y actualizar este documento en un PR nuevo.
 ---
 
 *Generado por la Software Factory (round 12, issue #457). Documentación: sin cambios de código.*
+
