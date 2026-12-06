@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import { DEFAULT_API_BASE_URL, SECRET_API_KEY } from "./constants";
 import { diagnostic } from "./diagnostics";
+import { recordAuditEvent } from "./auditEvents";
 import {
   billingDescription,
   filterDiscoveredModels,
@@ -724,6 +725,9 @@ export class NanChatModelProvider implements vscode.LanguageModelChatProvider, v
     }
     const stored = await this.context.secrets.get(profileSecretName(activeProfile));
     diagnostic("models.provide.profile", { profile: activeProfile, hasKey: Boolean(stored) });
+        if (!stored && !silent) {
+          recordAuditEvent("secretStoreMissing");
+        }
     if (stored || silent) {
       return stored;
     }
@@ -755,6 +759,7 @@ export class NanChatModelProvider implements vscode.LanguageModelChatProvider, v
     if (apiKey || silent) {
       return apiKey;
     }
+        recordAuditEvent("secretStoreMissing");
 
     const entered = await this.promptForKey(
       "NaN Builders API Key",

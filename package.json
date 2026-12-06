@@ -45,7 +45,8 @@
     "onCommand:nanBuilders.showDiagnostics",
     "onCommand:nanBuilders.copyDiagnostics",
     "onCommand:nanBuilders.setCompletionModel",
-    "onCommand:nanBuilders.switchProfile"
+    "onCommand:nanBuilders.switchProfile",
+        "onCommand:nanBuilders.showAuditEvents"
   ],
   "main": "./out/src/extension.js",
   "contributes": {
@@ -125,6 +126,11 @@
         "command": "nanBuilders.copyDiagnostics",
         "category": "NaN Builders",
         "title": "Copy Diagnostics Report"
+            },
+            {
+              "command": "nanBuilders.showAuditEvents",
+              "category": "NaN Builders",
+              "title": "Show Audit Events"
       }
     ],
     "configuration": {
