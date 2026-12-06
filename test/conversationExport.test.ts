@@ -63,6 +63,29 @@ test("redactSensitive removes base64 secrets with +/= runs", () => {
   assert.equal(redactSensitive("secret " + secret + " end"), "secret [REDACTED_TOKEN] end");
 });
 
+test("redactSensitive removes long runs whose special character is mid-run (#395)", () => {
+  // Same coverage as the old lookahead form: a +, / or = anywhere inside a
+  // 40+ char base64-alphabet run redacts the whole run.
+  const midPlus = "Q".repeat(30) + "+" + "Q".repeat(30);
+  assert.equal(redactSensitive("x " + midPlus + " y"), "x [REDACTED_TOKEN] y");
+  const midSlash = "Q".repeat(20) + "/" + "Q".repeat(20);
+  assert.equal(redactSensitive(midSlash), "[REDACTED_TOKEN]");
+  const padded = "Q".repeat(40) + "==";
+  assert.equal(redactSensitive(padded), "[REDACTED_TOKEN]");
+});
+
+test("redactSensitive handles long runs in linear time (#395)", () => {
+  // 200 KB pure-alphanumeric run: the old lookahead rescanned the remaining
+  // run at every start position (quadratic). The single-pass form must stay
+  // fast; the generic 40+ rule still redacts the run.
+  const run = "A".repeat(200_000);
+  const start = performance.now();
+  const output = redactSensitive(run);
+  const elapsed = performance.now() - start;
+  assert.equal(output, "[REDACTED_TOKEN]");
+  assert.ok(elapsed < 1000, `expected linear runtime, got ${elapsed.toFixed(1)}ms for 200 KB`);
+});
+
 test("redactSensitive does not redact ordinary words or short identifiers", () => {
   const input = "identifier shortToken123 and normal conversation text";
   assert.equal(redactSensitive(input), input);
