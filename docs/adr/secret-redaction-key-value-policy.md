@@ -1,0 +1,164 @@
+# ADR: redaction policy for marker-less `key: value` secrets
+
+- **Status:** Accepted (research decision; implementation is out of scope here)
+- **Date:** 2026-12-06
+- **Issue:** #470
+- **Related:** #396 (key=value forms with vendor patterns and markers), #449 / PR #461 (marker-trail hardening on branch `task/issue-449`, commit `f9a4b64`), #430 (full quoted-value rules)
+
+## Context
+
+`redactSensitive` in `src/conversationExport.ts` (introduced with #347, hardened by
+#396/#430/#449) redacts secrets before a chat conversation is written to a Markdown
+export that users may paste or share. It already handles:
+
+- vendor-shaped values without any context (`sk-...`, `ghp_...`, `github_pat_...`,
+  `glpat-...`, JWTs, Azure connection strings, base64-shaped and 40+ char runs,
+  `Bearer ...`);
+- secret-adjacent `key=value` / `key: value` pairs where the key is on a strict
+  whitelist (`password`, `client_secret`, `api_key`, `access_token`, ...) — any
+  value shape is redacted because the key name alone justifies it;
+- generic keys (`secret`, `token`) only when the value starts with a literal
+  `[REDACTED]` marker (marker-trail guard from #449), so prose like
+  `Latency token: 500ms` or `The secret: ...` is never mangled;
+- full quoted values after strict keys and after quoted JSON keys
+  (`"token": "hunter2"`), with marker-skip and shape-stable replacement.
+
+What is **not** decided: a generic key with a **quoted value that carries no
+marker** — e.g. `token: "hunter2"` in prose or `secret: "Abc12345xyz"` in a pasted
+snippet. Today these survive the redactor (false negative) because redacting every
+quoted value after `secret|token` would mangle ordinary prose (false positive).
+This ADR picks the policy with measurable FP/FN criteria so any future extension
+(#396/#397 follow-ups) can be reviewed against numbers, not vibes.
+
+## Evaluation methodology
+
+A fixed labeled corpus of 23 lines (14 containing a credential, 9 benign) was run
+through three variants of the redactor:
+
+- **V0 — current state of the art:** `redactSensitive` exactly as merged on
+  `task/issue-449` (`f9a4b64`), PR #461.
+- **V1 — unconditional:** extend the quoted-value rule to bare `secret|token`
+  keys with `:` or `=`; any quoted value is redacted in full.
+- **V2 — hybrid (shape-gated):** same rule, but the quoted value must be
+  *secret-shaped*: ≥ 8 characters **and** either a known vendor prefix
+  (`sk-`, `ghp_`, `gho_`, `glpat-`, `github_pat_`, `xox`, `AIza`) or a mixed
+  letter+digit run, excluding URL values.
+
+Classification: a secret line that ends unchanged is a **false negative (FN)** —
+the leak the redactor exists to prevent; a benign line whose text changes by even
+one character is a **false positive (FP)** — mangled export. Metrics are counts
+over the corpus; the corpus rows are part of this ADR so the numbers can be
+recomputed by running each redactor variant over the table below.
+
+## Corpus
+
+Legend: **S** = line contains a credential (must be redacted), **B** = benign
+(must stay byte-identical). Result cells: `R` = redacted, `—` = unchanged,
+`FN`/`FP` = misclassification for that variant.
+
+| # | Line | Class | V0 | V1 | V2 |
+|---|------|-------|----|----|----|
+| 1 | `api key: sk-abcdefghijklmnopqrstuvwxyz0123456789` | S | R | R | R |
+| 2 | `token: "hunter2"` | S | FN | R | FN |
+| 3 | `token: "Tr0ub4dour&3"` | S | FN | R | R |
+| 4 | `token = "Tr0ub4dour&3"` | S | R | R | R |
+| 5 | `"token": "hunter2"` | S | R | R | R |
+| 6 | `api_key: "sk-proj-abcdefghijklmnopqrstuvwxyz"` | S | R | R | R |
+| 7 | `client_secret: "s3cr3t-value"` | S | R | R | R |
+| 8 | `password = hunter2` | S | R | R | R |
+| 9 | `use github token ghp_a1b2c3d4e5f6g7h8i9j0LNMNOPQRSTUVWX now` | S | R | R | R |
+| 10 | `Authorization: Bearer eyJhbGci...` (JWT) | S | R | R | R |
+| 11 | `secret: "Abc12345xyz"` | S | FN | R | R |
+| 12 | `session token: "u8Hx2kQw9pLm"` | S | FN | R | R |
+| 13 | `password=[REDACTED] hunter2` (marker-trail, #449) | S | R | R | R |
+| 14 | `password: hunter2` (strict key, redacted by design) | S | R | R | R |
+| 15 | `Latency token: 500ms` | B | — | — | — |
+| 16 | `The secret: nothing to see` | B | — | — | — |
+| 17 | `token: 500` | B | — | — | — |
+| 18 | `Set token: "enabled" in the config.` | B | — | FP | — |
+| 19 | `The secret: "top secret sauce" is a phrase.` | B | — | FP | — |
+| 20 | `token: "gpt-4o-mini"` | B | — | FP | FP |
+| 21 | `token: "[REDACTED]"` | B | — | — | — |
+| 22 | `api_key: "not-a-real-80char-key-value-aaaa...` (benign long value) | B | FP\* | FP\* | FP\* |
+| 23 | `My token: "see the docs", she said.` | B | — | FP | — |
+
+\* Row 22 is a pre-existing artifact of the strict-key quoted rule in every
+variant: the value is replaced but a dangling closing quote survives
+(`api_key=[REDACTED]"`). It is counted as an FP uniformly so it does not skew the
+comparison; a future implementation should also fix the shape.
+
+## Metrics
+
+| Variant | FN (of 14 secrets) | FP (of 9 benign) |
+|---------|--------------------|------------------|
+| V0 — current (no marker-less redaction) | 4 (28.6%) | 1 (11.1%) |
+| V1 — unconditional quoted-value redaction | 0 (0.0%) | 5 (55.6%) |
+| V2 — hybrid, shape-gated | 1 (7.1%) | 2 (22.2%) |
+
+Reading of the numbers:
+
+- V1 buys full recall but mangles the majority of benign prose that mentions the
+  words *token* or *secret* — exactly the failure mode that made #449 gate
+  generic keys behind the `[REDACTED]` marker. Unacceptable for a feature whose
+  output users read as their own conversation.
+- V2 removes 3 of V0's 4 false negatives. The residual FN (#2, a 7-character
+  password with no mixed characters) is shape-undetectable by design; catching it
+  would require dropping the shape gate, which is V1. The only new FP beyond the
+  pre-existing row 22 is #20, a quoted model id after `token:` — a borderline
+  case where over-redaction costs readability, not safety.
+- V0's FN rate (28.6%) means roughly one in four marker-less `key: value`
+  secrets reaches a shared export untouched. The export is the artifact users
+  paste into bug reports and chats, so FN is the more expensive error class.
+
+## Decision
+
+**Adopt V2 (hybrid, shape-gated) as the policy** for marker-less quoted
+`secret|token` values, to be implemented in a future extension of
+`redactSensitive` (#396/#397 scope), not in this change:
+
+1. Redact the full quoted value after a bare `secret` or `token` key with `:` or
+   `=` **only when the value is secret-shaped**: ≥ 8 characters and either a known
+   vendor prefix or a mixed letter+digit run; URLs are never redacted by this rule.
+2. Keep the strict-key whitelist unconditional (key name alone is enough), keep
+   the marker-trail guard (#449) and marker-skip untouched.
+3. Vendor prefix list is an open, extensible constant; adding a prefix may only
+   increase recall, never reclassify benign prose that lacks digits.
+
+Acceptance criteria any implementation must meet against this corpus:
+
+- FN ≤ 1/14 (7.1%) and FP ≤ 2/9 (22.2%) — i.e. no worse than V2 as measured here;
+- zero changes to any benign line that contains no mixed letter+digit token
+  (rows 15, 16, 17, 18, 19, 21, 23 must stay byte-identical);
+- the `[REDACTED]` marker behavior of #449 must not regress (row 13);
+- row 22's dangling-quote artifact must be fixed as part of the implementation.
+
+**Rejected:**
+
+- *Do nothing (stay at V0).* A 28.6% FN rate on the reference corpus means the
+  export silently leaks a class of secrets users reasonably expect redacted. The
+  FP cost of doing nothing is zero, but the product surface here is a file users
+  share; asymmetric cost favors some recall.
+- *Unconditional (V1).* 55.6% FP destroys export fidelity for prose; the whole
+  #449/#461 line of work exists to avoid this class of mangling.
+
+**Consequences:** exports stop leaking mixed-character secrets after generic
+keys; a quoted model id after `token:` may be over-redacted (accepted, rare,
+cosmetic); shape-weak secrets (`hunter2`) remain out of scope until a
+content-independent signal exists.
+
+## Revisit triggers
+
+- A real-world report of a leaked export (raises the weight of recall) or of a
+  mangled export (lowers it) should re-run this corpus before any rule change.
+- A new vendor key format appears upstream: extend the prefix list, re-run the
+  metrics, update the corpus table.
+- If the export ever redacts more than chat text (logs, diagnostics), the FN
+  budget should be recomputed per surface, not shared.
+
+## Non-goals
+
+- Implementing the redaction (that is #396/#397 follow-up work; this ADR only
+  decides the policy).
+- Changing the `[REDACTED]` marker semantics (#449).
+- Content-independent detection (entropy scoring, dictionaries) — explicitly
+  deferred; V2's shape gate is the boundary of this decision.
