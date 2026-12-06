@@ -39,6 +39,7 @@
     "onLanguageModelChatProvider:nan-builders",
     "onCommand:nanBuilders.manage",
     "onCommand:nanBuilders.refreshModels",
+    "onCommand:nanBuilders.setReasoningEffort",
     "onCommand:nanBuilders.showUsage",
     "onCommand:nanBuilders.showModels",
     "onCommand:nanBuilders.testConnection",
@@ -133,9 +134,9 @@
         "nanBuilders.apiBaseUrl": {
           "type": "string",
           "default": "https://api.nan.builders/v1",
-                  "scope": "machine",
-                  "description": "NaN Builders OpenAI-compatible API base URL. Change only for development or self-hosted compatibility testing."
-                },
+          "scope": "machine",
+          "description": "NaN Builders OpenAI-compatible API base URL. Change only for development or self-hosted compatibility testing."
+        },
         "nanBuilders.modelCacheSeconds": {
           "type": "number",
           "default": 300,
@@ -207,73 +208,73 @@
           "type": "string",
           "default": "",
           "description": "Model ID for opt-in inline (ghost-text) completions. Empty disables the feature and no completion request is sent. Requests use POST /completions with the last 4,000 characters before the cursor, are aborted when you keep typing, and never show stale text."
-                },
-                "nanBuilders.completionMaxTokens": {
-                  "type": "integer",
-                  "default": 64,
-                  "minimum": 16,
-                  "maximum": 512,
-                  "markdownDescription": "Maximum completion tokens requested for each inline (ghost-text) suggestion. Higher values allow longer multi-line suggestions but cost more and take longer to arrive; lower values keep suggestions short and cheap. Values outside 16-512 or non-integer values fall back to 64. Read on every trigger, so edits take effect without reloading the window."
-                },
-                "nanBuilders.completionDebounceMs": {
-                  "type": "integer",
-                  "default": 150,
-                  "minimum": 0,
-                  "maximum": 2000,
-                  "markdownDescription": "Quiet period in milliseconds between the latest keystroke and an inline (ghost-text) request. Raise it to send fewer requests while typing; `0` requests as soon as the cursor settles. Values outside 0-2000 or non-integer values fall back to 150. Read on every trigger, so edits take effect without reloading the window."
-                },
-                "nanBuilders.completionExcludedLanguages": {
-                  "type": "array",
-                  "default": ["plaintext", "dotenv", "properties"],
-                  "items": {
-                    "type": "string"
-                  },
-                  "markdownDescription": "Language IDs skipped by inline completions. When the active document reports one of these IDs, the extension sends no request, takes no queue slot, and records no usage. Matching is case-insensitive. Defaults to `plaintext`, `dotenv`, and `properties`; set to an empty array to disable language exclusions."
-                },
-                "nanBuilders.completionExcludedGlobs": {
-                  "type": "array",
-                  "default": ["**/.env*", "**/*.pem", "**/*.key", "**/secrets/**"],
-                  "items": {
-                    "type": "string"
-                  },
-                  "markdownDescription": "File globs skipped by inline completions. When the active document path matches one of these globs, the extension sends no request, takes no queue slot, and records no usage. Patterns support `**` (any path segments), `*` and `?` (within one segment), accept both `/` and `\\`, and are matched case-insensitively; a pattern without a leading `**` can match at any depth. Set to an empty array to disable path exclusions."
-                },
-                "nanBuilders.defaultReasoningEffort": {
-                  "type": "string",
-                  "default": "auto",
-                  "enum": ["auto", "none", "minimal", "low", "medium", "high", "xhigh", "max"],
-                  "markdownDescription": "Reasoning effort sent to NaN when the chat request does not specify one. `auto` uses a per-model default (medium when the model documents it, otherwise the central documented level). Explicit levels are remapped to the closest level the model documents in https://nan.builders/docs/models."
-                },
-                "nanBuilders.reasoningEffortByModel": {
-                  "type": "object",
-                  "default": {},
-                  "markdownDescription": "Per-model reasoning effort overrides and per-profile model routing, set by the `NaN Builders: Set Model Reasoning Effort` and `NaN Builders: Manage Provider` commands. A plain key is a model ID; a `profile::model` key assigns that model to a profile so its requests use that profile's API key. Values are effort levels remapped to the closest level the model documents, or `auto` for routing without an effort override.",
-                  "additionalProperties": {
-                    "type": "string",
-                    "enum": ["auto", "none", "minimal", "low", "medium", "high", "xhigh", "max"]
-                  }
-                },
-                "nanBuilders.profiles": {
-                  "type": "array",
-                  "default": [],
-                  "scope": "machine",
-                  "items": {
-                    "type": "string"
-                  },
-                  "markdownDescription": "Profile IDs managed by `NaN Builders: Manage Provider`. Only IDs are stored here; each profile's API key lives in VS Code SecretStorage under `nanBuilders.profileKey.<profileId>`. With no profiles configured, the single `nanBuilders.apiKey` key keeps working as before."
-                },
-                "nanBuilders.activeProfile": {
-                  "type": "string",
-                  "default": "",
-                  "scope": "machine",
-                  "markdownDescription": "Profile whose API key serves every model without a `profile::model` entry in `nanBuilders.reasoningEffortByModel`. Empty selects the first profile. Ignored when no profiles are configured."
-                },
-                "nanBuilders.failoverOnThrottle": {
-                  "type": "boolean",
-                  "default": false,
-                  "scope": "machine",
-                  "markdownDescription": "Opt-in failover for chat requests. When a profile's key is rate limited (`rate_limit_exceeded`), the request is retried **once** with the next configured profile that has its own key, and the throttled key cools down for the gateway's `Retry-After` (60 s when absent, capped at 300 s). Off by default: routing stays fixed. Use it only with accounts you own and pay for — NaN issues one personal, non-transferable key per member, and several keys do not pool into a larger allowance. Billing failures (`insufficient_quota`) and authentication failures never fail over."
-                }
+        },
+        "nanBuilders.completionMaxTokens": {
+          "type": "integer",
+          "default": 64,
+          "minimum": 16,
+          "maximum": 512,
+          "markdownDescription": "Maximum completion tokens requested for each inline (ghost-text) suggestion. Higher values allow longer multi-line suggestions but cost more and take longer to arrive; lower values keep suggestions short and cheap. Values outside 16-512 or non-integer values fall back to 64. Read on every trigger, so edits take effect without reloading the window."
+        },
+        "nanBuilders.completionDebounceMs": {
+          "type": "integer",
+          "default": 150,
+          "minimum": 0,
+          "maximum": 2000,
+          "markdownDescription": "Quiet period in milliseconds between the latest keystroke and an inline (ghost-text) request. Raise it to send fewer requests while typing; `0` requests as soon as the cursor settles. Values outside 0-2000 or non-integer values fall back to 150. Read on every trigger, so edits take effect without reloading the window."
+        },
+        "nanBuilders.completionExcludedLanguages": {
+          "type": "array",
+          "default": ["plaintext", "dotenv", "properties"],
+          "items": {
+            "type": "string"
+          },
+          "markdownDescription": "Language IDs skipped by inline completions. When the active document reports one of these IDs, the extension sends no request, takes no queue slot, and records no usage. Matching is case-insensitive. Defaults to `plaintext`, `dotenv`, and `properties`; set to an empty array to disable language exclusions."
+        },
+        "nanBuilders.completionExcludedGlobs": {
+          "type": "array",
+          "default": ["**/.env*", "**/*.pem", "**/*.key", "**/secrets/**"],
+          "items": {
+            "type": "string"
+          },
+          "markdownDescription": "File globs skipped by inline completions. When the active document path matches one of these globs, the extension sends no request, takes no queue slot, and records no usage. Patterns support `**` (any path segments), `*` and `?` (within one segment), accept both `/` and `\\`, and are matched case-insensitively; a pattern without a leading `**` can match at any depth. Set to an empty array to disable path exclusions."
+        },
+        "nanBuilders.defaultReasoningEffort": {
+          "type": "string",
+          "default": "auto",
+          "enum": ["auto", "none", "minimal", "low", "medium", "high", "xhigh", "max"],
+          "markdownDescription": "Reasoning effort sent to NaN when the chat request does not specify one. `auto` uses a per-model default (medium when the model documents it, otherwise the central documented level). Explicit levels are remapped to the closest level the model documents in https://nan.builders/docs/models."
+        },
+        "nanBuilders.reasoningEffortByModel": {
+          "type": "object",
+          "default": {},
+          "markdownDescription": "Per-model reasoning effort overrides and per-profile model routing, set by the `NaN Builders: Set Model Reasoning Effort` and `NaN Builders: Manage Provider` commands. A plain key is a model ID; a `profile::model` key assigns that model to a profile so its requests use that profile's API key. Values are effort levels remapped to the closest level the model documents, or `auto` for routing without an effort override.",
+          "additionalProperties": {
+            "type": "string",
+            "enum": ["auto", "none", "minimal", "low", "medium", "high", "xhigh", "max"]
+          }
+        },
+        "nanBuilders.profiles": {
+          "type": "array",
+          "default": [],
+          "scope": "machine",
+          "items": {
+            "type": "string"
+          },
+          "markdownDescription": "Profile IDs managed by `NaN Builders: Manage Provider`. Only IDs are stored here; each profile's API key lives in VS Code SecretStorage under `nanBuilders.profileKey.<profileId>`. With no profiles configured, the single `nanBuilders.apiKey` key keeps working as before."
+        },
+        "nanBuilders.activeProfile": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "Profile whose API key serves every model without a `profile::model` entry in `nanBuilders.reasoningEffortByModel`. Empty selects the first profile. Ignored when no profiles are configured."
+        },
+        "nanBuilders.failoverOnThrottle": {
+          "type": "boolean",
+          "default": false,
+          "scope": "machine",
+          "markdownDescription": "Opt-in failover for chat requests. When a profile's key is rate limited (`rate_limit_exceeded`), the request is retried **once** with the next configured profile that has its own key, and the throttled key cools down for the gateway's `Retry-After` (60 s when absent, capped at 300 s). Off by default: routing stays fixed. Use it only with accounts you own and pay for — NaN issues one personal, non-transferable key per member, and several keys do not pool into a larger allowance. Billing failures (`insufficient_quota`) and authentication failures never fail over."
+        }
       }
     }
   },
@@ -285,9 +286,9 @@
     "test:extension": "node --test \"com.github.copilot/extensions/nan-builders/lib/*.test.mjs\"",
     "test": "npm run compile && npm run test:unit",
     "test:insiders": "npm run compile && node scripts/run-insiders-integration.cjs",
-        "test:coverage": "c8 --reporter=lcov --report-dir coverage node scripts/run-coverage.cjs",
-        "audit:dependencies": "node scripts/dependency-audit.cjs",
-        "check": "npm run clean && npm run compile && npm run lint && npm run test:unit && npm run test:extension && npm run test:insiders",
+    "test:coverage": "c8 --reporter=lcov --report-dir coverage node scripts/run-coverage.cjs",
+    "audit:dependencies": "node scripts/dependency-audit.cjs",
+    "check": "npm run clean && npm run compile && npm run lint && npm run test:unit && npm run test:extension && npm run test:insiders",
     "package": "vsce package --no-dependencies",
     "lint": "oxlint",
     "lint:commits": "commitlint --from=HEAD~1 --to=HEAD",
@@ -322,9 +323,9 @@
     "@vscode/vsce": "^4.0.0",
     "conventional-changelog-conventionalcommits": "^10.0.0",
     "c8": "^12.0.0",
-        "husky": "^9.1.7",
-        "oxlint": "^1.96.0",
-        "semantic-release": "^26.0.0",
-        "typescript": "^7.0.0"
+    "husky": "^9.1.7",
+    "oxlint": "^1.96.0",
+    "semantic-release": "^26.0.0",
+    "typescript": "^7.0.0"
   }
 }
