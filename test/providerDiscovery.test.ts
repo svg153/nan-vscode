@@ -1458,6 +1458,8 @@ test("skips conversation recording when nanBuilders.recordConversations is disab
     assert.ok(enabled);
     assert.equal(enabled.modelId, "mimo-v2.6-flash");
     assert.equal(enabled.turns[0]?.text, "hello");
+    // The streamed assistant reply must land in the snapshot too (#398 nit).
+    assert.equal(enabled.turns[1]?.text, "recorded reply");
 
     // Unset behaves like on (default), so the opt-out never regresses silently.
     settings.delete("recordConversations");
