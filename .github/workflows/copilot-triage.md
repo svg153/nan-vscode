@@ -2,6 +2,10 @@
 on:
   issues:
     types: [labeled]
+    # Label Trigger Filtering: only run the agent when the agent:ready label is
+    # what triggered the workflow, instead of firing a full agent run on every
+    # label applied to any issue. See gh-aw "Label Filtering".
+    names: [agent:ready]
 
 permissions:
   contents: read
