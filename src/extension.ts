@@ -47,7 +47,13 @@ import {
 } from "./usagePresentation";
 import { UsageTracker } from "./usageTracker";
 import { FAILOVER_SETTING, FAILOVER_WARNING, failoverWarningPending } from "./failover";
-import { formatAuditForDisplay, recordAuditEvent } from "./auditEvents";
+import {
+  AuditEvent,
+  AuditFilter,
+  formatAuditForDisplay,
+  getAuditEvents,
+  setAuditPersistence,
+} from "./auditEvents";
 import {
   MANAGE_PROVIDER_ACTION,
   SHOW_DIAGNOSTICS_ACTION,
@@ -294,6 +300,16 @@ export function activate(context: vscode.ExtensionContext): {
 
   // Recorded once so the vendor id in use is visible in diagnostics (#118).
   diagnostic("activate.provider.vendor", { vendor: PROVIDER_VENDOR });
+  // Persist audit events across window reloads (#435). Only sanitized
+  // labels + timestamps are stored (redaction lineage inside auditEvents);
+  // no secrets ever reach globalState.
+  const AUDIT_STORAGE_KEY = "nanBuilders.auditEvents";
+  setAuditPersistence({
+    load: () => context.globalState.get<AuditEvent[]>(AUDIT_STORAGE_KEY, []),
+    save: (events) => {
+      void context.globalState.update(AUDIT_STORAGE_KEY, events.map((e) => ({ ...e })));
+    },
+  });
   // Opt-in failover (#144) only ever uses accounts the user owns and pays for:
   // NaN issues one personal, non-transferable key per member, so several keys
   // are not a pooled allowance. The reminder appears once, on first enable.
@@ -692,24 +708,99 @@ async function showAvailableModels(provider: NanChatModelProvider): Promise<void
   vscode.window.showInformationMessage(`NaN Builders: copied ${pick.model} to the clipboard.`);
 }
 
-  /** Display recent MCP audit events in a QuickPick (labels and counts only, no sensitive values). */
+  /** Display recent MCP audit events in a QuickPick with label/date filters (#435). */
   function showAuditEvents(): void {
-    const events = formatAuditForDisplay();
-    if (events.length === 0) {
+    if (getAuditEvents().length === 0) {
       vscode.window.showInformationMessage("No MCP audit events recorded yet.");
       return;
     }
-    const picker = vscode.window.createQuickPick<vscode.QuickPickItem>();
-    picker.title = "MCP Audit Events";
-    picker.placeholder = "Recent lifecycle events (labels and counts only)";
-    picker.items = events.map((e) => ({
-      label: e.label,
-      detail: e.detail,
-      description: e.timestamp,
-    }));
-    picker.onDidAccept(() => picker.dispose());
-    picker.onDidHide(() => picker.dispose());
-    picker.show();
+    const filter: AuditFilter = { dateRange: "all" };
+
+    const showEventPicker = (): void => {
+      const events = formatAuditForDisplay(filter);
+      const picker = vscode.window.createQuickPick<vscode.QuickPickItem>();
+      picker.title = "MCP Audit Events";
+      const filterParts: string[] = [];
+      if (filter.label) filterParts.push(`label: ${filter.label}`);
+      if (filter.dateRange && filter.dateRange !== "all") filterParts.push(`range: ${filter.dateRange}`);
+      picker.placeholder =
+        filterParts.length > 0
+          ? `Lifecycle events (${filterParts.join(", ")}) — labels and counts only`
+          : "Recent lifecycle events (labels and counts only)";
+      if (events.length === 0) {
+        picker.items = [
+          { label: "No events match the current filter", detail: "Reopen and adjust the label or date filter" },
+        ];
+      } else {
+        picker.items = events.map((e) => ({
+          label: e.label,
+          detail: e.detail,
+          description: e.timestamp,
+        }));
+      }
+      picker.buttons = [
+        { iconPath: new vscode.ThemeIcon("filter"), tooltip: "Filter by label or date range" },
+      ];
+      picker.onDidTriggerButton(() => {
+        picker.dispose();
+        showFilterPicker();
+      });
+      picker.onDidAccept(() => picker.dispose());
+      picker.onDidHide(() => picker.dispose());
+      picker.show();
+    };
+
+    const showFilterPicker = (): void => {
+      interface FilterItem extends vscode.QuickPickItem {
+        action: "label" | "today" | "7d" | "all" | "clear";
+      }
+      const filterPicker = vscode.window.createQuickPick<FilterItem>();
+      filterPicker.title = "MCP Audit Events — Filters";
+      filterPicker.items = [
+        { label: "Filter by label…", detail: "Case-insensitive match on event labels", action: "label" },
+        { label: "Date range: Today", detail: "Only events recorded today", action: "today" },
+        { label: "Date range: Last 7 days", detail: "Only events recorded in the last 7 days", action: "7d" },
+        { label: "Date range: All time", detail: "No date restriction", action: "all" },
+        { label: "Clear filters", detail: "Show every recorded event", action: "clear" },
+      ];
+      filterPicker.onDidAccept(() => {
+        const picked = filterPicker.activeItems[0];
+        filterPicker.dispose();
+        if (!picked) return;
+        switch (picked.action) {
+          case "label":
+            void vscode.window
+              .showInputBox({
+                prompt: "Filter audit events by label",
+                placeHolder: "e.g. mcp.resolve — leave empty for no label filter",
+              })
+              .then((value) => {
+                if (value === undefined) {
+                  showEventPicker();
+                  return;
+                }
+                filter.label = value === "" ? undefined : value;
+                showEventPicker();
+              });
+            return;
+          case "today":
+          case "7d":
+          case "all":
+            filter.dateRange = picked.action;
+            showEventPicker();
+            return;
+          case "clear":
+            filter.label = undefined;
+            filter.dateRange = "all";
+            showEventPicker();
+            return;
+        }
+      });
+      filterPicker.onDidHide(() => filterPicker.dispose());
+      filterPicker.show();
+    };
+
+    showEventPicker();
   }
 
 function toAvailableModelOptions(
