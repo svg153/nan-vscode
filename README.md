@@ -101,6 +101,7 @@ Available settings:
 | `nanBuilders.completionExcludedGlobs` | `["**/.env*", "**/*.pem", "**/*.key", "**/secrets/**"]` | File globs that receive no inline completions: no request, queue slot, or usage entry. Supports `**`, `*`, and `?`, accepts both slash styles, and matches case-insensitively; a pattern without a leading `**` matches at any depth. An empty array disables path exclusions. |
 | `nanBuilders.maxParallelRequests` | `7` | Requests allowed in flight per API key, shared by chat and inline completions. NaN serves 7 per key and answers more with HTTP 429, so extra requests wait in a FIFO queue. Values above 7 are capped at the gateway limit. |
 | `nanBuilders.maxRetries` | `2` | Transparent retries for a chat request that fails **before** its stream emits the first byte: throttle 429 with `Retry-After`, gateway errors (502/503/504 and other 5xx), connect timeouts, and network failures. The wait is the gateway's `Retry-After` (capped at 8 s), otherwise jittered exponential backoff starting at 0.5 s and capped at 8 s. Retries reuse the same key, never run once the stream has started, and never apply to an exhausted-credit 429 or any other 4xx. `0` disables retries. Values above 5 are capped at 5. |
+| `nanBuilders.exportDirectory` | `""` | Directory where exported conversation Markdown files are stored and searched by **NaN Builders: Search Exported Conversations** (see [Exported conversation search](#exported-conversation-search)). Absolute paths match a path prefix, a relative path matches that segment anywhere in the workspace file paths, and empty searches every Markdown file in the workspace. |
 
 ## Shared vendor id and other NaN integrations
 
@@ -156,14 +157,26 @@ Notes:
 
 ## Diagnostics
 
-Four read-only commands help when the model picker is empty or a request fails. None of them sends a chat request, and none prints an API key, token, or `Authorization` header.
+These commands help when the model picker is empty, a request fails, or you need a support-ready report. None of them sends a chat request, and none prints an API key, token, or `Authorization` header.
 
 - **NaN Builders: Test Connection** runs model discovery silently and reports either `OK — N model(s) reachable (id, ...)` or an actionable warning naming the base URL, the HTTP status, the sanitized gateway error, and the command to run next.
 - **NaN Builders: Show Diagnostics** opens a Markdown report with the VS Code and extension versions, the effective base URL, the discovery mode, the models this VS Code host exposes through `vscode.lm.selectChatModels` (ID and `maxInputTokens`), the number of configured keys/profiles (count only; values are never read), the configured profile IDs with whether each has a key (`configured`/`missing`) and which model is routed to which profile, whether failover on throttle is on and which profile keys are cooling down with the seconds left, and the locally tracked model IDs. When the report cannot be opened as a document, the same text is written to the output channel.
 - **NaN Builders: Copy Diagnostics Report** puts the same redacted report on the clipboard and confirms it, so a bug report can be pasted without selecting text by hand. It reuses the report above: key values, profile secret values, and the `Authorization` header are never included, and the clipboard text starts with a short comment saying it is safe to paste.
 - **NaN Builders: Show Available Models** lists the chat models the configured key can reach, with the context window, output limit, and capability hints, and copies the selected model ID for `profile::model` routing or `nanBuilders.completionModel`. It reuses the model-discovery cache and never changes the chat model selection.
+- **NaN Builders: Export Sanitized Diagnostics Bundle** saves the redacted diagnostics report, an allowlisted settings dump, and the sanitized diagnostics log (when `nanBuilders.diagnostics.enabled` has produced one) to a plain-text file you choose in a save dialog, ready to attach to a support request. Secret values, key material, and user paths never reach the file.
 
-All four commands print a display-only form of the base URL: embedded credentials (`user:password@`) are removed and the values of credential-bearing query or fragment parameters (`api_key`, `key`, `token`, and similar) are replaced with `******`, so a shared report never leaks a secret. An unparseable base URL is reported as `(unparseable base URL)` instead of being echoed.
+All commands print a display-only form of the base URL: embedded credentials (`user:password@`) are removed and the values of credential-bearing query or fragment parameters (`api_key`, `key`, `token`, and similar) are replaced with `******`, so a shared report never leaks a secret. An unparseable base URL is reported as `(unparseable base URL)` instead of being echoed.
+
+## Exported conversation search
+
+Exported conversations are stored as Markdown files whose directory is configurable, so past conversations stay searchable inside VS Code:
+
+- **Setting:** `nanBuilders.exportDirectory` (default `""`) names the directory where exported conversation Markdown files are stored. Absolute paths (for example `C:/exports` or `/home/user/exports`) match files under that path prefix; a relative path matches that segment anywhere in the workspace file paths. Empty means no directory restriction.
+- **NaN Builders: Search Exported Conversations** opens a Quick Pick over the Markdown files under that directory (every Markdown file in the workspace when the setting is empty). The picker filters live by file name and by text inside each file; selecting a row opens it in the editor. Files that cannot be read stay searchable by name and path. When nothing matches, a warning names the searched location and points you to the `nanBuilders.exportDirectory` setting.
+
+## MCP audit events
+
+- **NaN Builders: Show Audit Events** opens a Quick Pick listing recent MCP server lifecycle events and secret-store errors recorded by the extension (for example `mcp.resolve.start` or `secretStoreMissing`). Each row shows the event label, how many times it was seen (`count`), and the last timestamp. Events live in an in-memory ring buffer of at most 200 distinct labels and only labels are stored, never sensitive values such as keys or endpoint credentials; the buffer starts empty on every extension host reload. When no events have been recorded yet, an info message says so.
 
 ## Reasoning effort per model
 
