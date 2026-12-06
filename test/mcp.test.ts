@@ -275,7 +275,7 @@ test("provider signals definition changes for nanBuilders.mcp settings only", as
   }
 });
 
-test("resolveMcpServerDefinition passes the server through (P2 adds secrets and consent)", async () => {
+test("resolveMcpServerDefinition passes stdio servers through when no deps are provided", async () => {
   resetSettings();
   const provider = mcp.createMcpServerDefinitionProvider();
   try {
@@ -285,6 +285,246 @@ test("resolveMcpServerDefinition passes the server through (P2 adds secrets and 
       undefined as never,
     );
     assert.equal(resolved, server);
+  } finally {
+    provider.dispose();
+  }
+});
+
+class FakeSecretStore {
+  private readonly values: Map<string, string>;
+
+  constructor(values: Iterable<[string, string]> = []) {
+    this.values = new Map(values);
+  }
+
+  set(name: string, value: string): void {
+    this.values.set(name, value);
+  }
+
+  async get(key: string): Promise<string | undefined> {
+    return this.values.get(key);
+  }
+}
+
+class FakeTrustStore {
+  readonly data = new Map<string, unknown>();
+
+  get<T>(key: string): T | undefined {
+    return this.data.get(key) as T | undefined;
+  }
+
+  async update(key: string, value: unknown): Promise<void> {
+    this.data.set(key, value);
+  }
+}
+
+type AuditEntry = [string, Record<string, string | number | boolean> | undefined];
+
+function createAuditSink(): { entries: AuditEntry[]; audit: (event: string, details?: AuditEntry[1]) => void; blob: () => string } {
+  const entries: AuditEntry[] = [];
+  return {
+    entries,
+    audit: (event, details) => entries.push([event, details]),
+    blob: () => JSON.stringify(entries),
+  };
+}
+
+const REFERENCE = "${secret:";
+
+function httpServerDefinition(uri: string, headers: Record<string, string> = {}): FakeMcpHttpServerDefinition {
+  return new FakeMcpHttpServerDefinition("Remote API", { scheme: "https", toString: () => uri }, headers);
+}
+
+test("resolveSecretRecord replaces embedded secret references and leaves others untouched", async () => {
+  const secrets = new FakeSecretStore([["apiToken", "resolved-token"]]);
+  const plain = { PLAIN: "keep" };
+  assert.equal(await mcp.resolveSecretRecord(plain, secrets), plain);
+  const resolved = await mcp.resolveSecretRecord(
+    { Authorization: `Bearer ${REFERENCE}apiToken}` },
+    secrets,
+  );
+  assert.equal(resolved?.Authorization, "Bearer resolved-token");
+  assert.equal(mcp.countSecretReferences({ Authorization: `Bearer ${REFERENCE}apiToken}` }), 1);
+  assert.equal(mcp.countSecretReferences({}), 0);
+});
+
+test("provider resolves ${secret:<name>} references in stdio env at resolve time", async () => {
+  resetSettings();
+  const audit = createAuditSink();
+  const secrets = new FakeSecretStore([["mcpToken", "resolved-secret-value"]]);
+  const provider = mcp.createMcpServerDefinitionProvider({ secrets, audit: audit.audit });
+  try {
+    const server = new FakeMcpStdioServerDefinition(
+      "Local FS",
+      "npx",
+      ["server-fs"],
+      { TOKEN: `${REFERENCE}mcpToken}`, PLAIN: "keep" },
+    );
+    const resolved = (await provider.resolveMcpServerDefinition?.(
+      server as unknown as import("vscode").McpServerDefinition,
+      undefined as never,
+    )) as FakeMcpStdioServerDefinition;
+    assert.notEqual(resolved, server);
+    assert.equal(resolved.env.TOKEN, "resolved-secret-value");
+    assert.equal(resolved.env.PLAIN, "keep");
+    assert.equal(resolved.command, "npx");
+    // The configured placeholder is never mutated on the original definition.
+    assert.equal(server.env.TOKEN, `${REFERENCE}mcpToken}`);
+    // Audit records the lifecycle event but no secret values, args or env values.
+    assert.ok(audit.entries.some(([event]) => event === "mcp.resolve.stdio"));
+    assert.ok(!audit.blob().includes("resolved-secret-value"));
+    assert.ok(!audit.blob().includes(REFERENCE));
+    assert.ok(!audit.blob().includes("server-fs"));
+  } finally {
+    provider.dispose();
+  }
+});
+
+test("provider rejects resolve when a referenced secret is missing and audits only its name", async () => {
+  resetSettings();
+  const audit = createAuditSink();
+  const provider = mcp.createMcpServerDefinitionProvider({ secrets: new FakeSecretStore(), audit: audit.audit });
+  try {
+    const server = new FakeMcpStdioServerDefinition("Local FS", "npx", [], { TOKEN: `${REFERENCE}missingToken}` });
+    await assert.rejects(
+      Promise.resolve(provider.resolveMcpServerDefinition?.(server as unknown as import("vscode").McpServerDefinition, undefined as never)),
+      (error: unknown) => error instanceof mcp.McpSecretMissingError && error.secretName === "missingToken",
+    );
+    assert.ok(audit.blob().includes("missingToken"));
+    assert.ok(!audit.blob().includes(REFERENCE));
+  } finally {
+    provider.dispose();
+  }
+});
+
+test("provider resolves http header secret references and audits without header values", async () => {
+  resetSettings();
+  const audit = createAuditSink();
+  const secrets = new FakeSecretStore([["apiToken", "header-secret-value"]]);
+  const trust = new FakeTrustStore();
+  const provider = mcp.createMcpServerDefinitionProvider({
+    secrets,
+    trust,
+    confirmHttpServer: async () => true,
+    audit: audit.audit,
+  });
+  try {
+    const server = httpServerDefinition("https://example.com/mcp", { Authorization: `Bearer ${REFERENCE}apiToken}` });
+    const resolved = (await provider.resolveMcpServerDefinition?.(
+      server as unknown as import("vscode").McpServerDefinition,
+      undefined as never,
+    )) as FakeMcpHttpServerDefinition;
+    assert.equal(resolved.headers.Authorization, "Bearer header-secret-value");
+    assert.ok(audit.entries.some(([event]) => event === "mcp.resolve.http"));
+    assert.ok(!audit.blob().includes("header-secret-value"));
+    assert.ok(!audit.blob().includes("Bearer"));
+  } finally {
+    provider.dispose();
+  }
+});
+
+test("remote http servers require consent once and persist the trusted endpoint", async () => {
+  resetSettings();
+  const trust = new FakeTrustStore();
+  let prompts = 0;
+  const provider = mcp.createMcpServerDefinitionProvider({
+    trust,
+    confirmHttpServer: async (label, endpoint) => {
+      prompts += 1;
+      assert.equal(label, "Remote API");
+      assert.equal(endpoint, "https://example.com/mcp");
+      return true;
+    },
+  });
+  try {
+    const server = httpServerDefinition("https://example.com/mcp");
+    const first = await provider.resolveMcpServerDefinition?.(
+      server as unknown as import("vscode").McpServerDefinition,
+      undefined as never,
+    );
+    assert.equal(first, server);
+    assert.equal(prompts, 1);
+    assert.deepEqual(trust.data.get(mcp.TRUSTED_SERVERS_KEY), ["https://example.com/mcp"]);
+    await provider.resolveMcpServerDefinition?.(server as unknown as import("vscode").McpServerDefinition, undefined as never);
+    assert.equal(prompts, 1);
+  } finally {
+    provider.dispose();
+  }
+});
+
+test("denied consent rejects the resolve and is never persisted", async () => {
+  resetSettings();
+  const trust = new FakeTrustStore();
+  const audit = createAuditSink();
+  const provider = mcp.createMcpServerDefinitionProvider({
+    trust,
+    confirmHttpServer: async () => false,
+    audit: audit.audit,
+  });
+  try {
+    const server = httpServerDefinition("https://example.com/mcp");
+    await assert.rejects(
+      Promise.resolve(provider.resolveMcpServerDefinition?.(server as unknown as import("vscode").McpServerDefinition, undefined as never)),
+      (error: unknown) => error instanceof mcp.McpConsentDeniedError,
+    );
+    assert.equal(trust.data.size, 0);
+    assert.ok(audit.entries.some(([event]) => event === "mcp.consent.denied"));
+  } finally {
+    provider.dispose();
+  }
+});
+
+test("remote http resolve fails closed without a consent mechanism", async () => {
+  resetSettings();
+  const provider = mcp.createMcpServerDefinitionProvider();
+  try {
+    const server = httpServerDefinition("https://example.com/mcp");
+    await assert.rejects(
+      Promise.resolve(provider.resolveMcpServerDefinition?.(server as unknown as import("vscode").McpServerDefinition, undefined as never)),
+      (error: unknown) => error instanceof mcp.McpConsentDeniedError,
+    );
+  } finally {
+    provider.dispose();
+  }
+});
+
+test("loopback http servers resolve without prompting", async () => {
+  resetSettings();
+  let prompts = 0;
+  const provider = mcp.createMcpServerDefinitionProvider({
+    confirmHttpServer: async () => {
+      prompts += 1;
+      return false;
+    },
+  });
+  try {
+    const server = new FakeMcpHttpServerDefinition("Local API", {
+      scheme: "http",
+      toString: () => "http://127.0.0.1:3000/mcp",
+    });
+    const resolved = await provider.resolveMcpServerDefinition?.(
+      server as unknown as import("vscode").McpServerDefinition,
+      undefined as never,
+    );
+    assert.equal(resolved, server);
+    assert.equal(prompts, 0);
+  } finally {
+    provider.dispose();
+  }
+});
+
+test("provide audits allowlisted server ids without exposing server details", async () => {
+  resetSettings();
+  settings.set("nanBuilders.mcp.enabled", true);
+  settings.set("nanBuilders.mcp.servers", [stdioServer, httpServer]);
+  settings.set("nanBuilders.mcp.toolAllowlist", ["local-fs"]);
+  const audit = createAuditSink();
+  const provider = mcp.createMcpServerDefinitionProvider({ audit: audit.audit });
+  try {
+    await provider.provideMcpServerDefinitions(undefined as never);
+    assert.ok(audit.entries.some(([event, details]) => event === "mcp.provided" && details?.servers === "local-fs" && details.count === 1));
+    assert.ok(!audit.blob().includes("server-fs"));
+    assert.ok(!audit.blob().includes("example.com"));
   } finally {
     provider.dispose();
   }
