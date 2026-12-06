@@ -477,6 +477,42 @@ test("revoked trust prompts again on the next resolve", async () => {
   }
 });
 
+test("revoke during an in-flight consent prompt prevents re-persisting the endpoint", async () => {
+  resetSettings();
+  const trust = new FakeTrustStore();
+  const audit = createAuditSink();
+  let grant: (() => void) | undefined;
+  const provider = mcp.createMcpServerDefinitionProvider({
+    trust,
+    audit: audit.audit,
+    confirmHttpServer: () =>
+      new Promise<boolean>((resolve) => {
+        grant = () => resolve(true);
+      }),
+  });
+  try {
+    const server = httpServerDefinition("https://example.com/mcp");
+    const resolving = provider.resolveMcpServerDefinition?.(
+      server as unknown as import("vscode").McpServerDefinition,
+      undefined as never,
+    );
+    // Prompt is in flight; a concurrent path persists the endpoint meanwhile.
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    trust.data.set(mcp.TRUSTED_SERVERS_KEY, ["https://example.com/mcp"]);
+    const revoked = await mcp.revokeTrustedHttpServers(trust);
+    assert.deepEqual(revoked, ["https://example.com/mcp"]);
+    grant?.();
+    const resolved = await resolving;
+    // The grant still resolves this request...
+    assert.equal(resolved, server);
+    // ...but the revoked endpoint is not re-persisted (#400).
+    assert.deepEqual(trust.data.get(mcp.TRUSTED_SERVERS_KEY), []);
+    assert.ok(audit.entries.some(([event]) => event === "mcp.consent.revokedDuringPrompt"));
+  } finally {
+    provider.dispose();
+  }
+});
+
 test("revokeTrustedHttpServers removes only the selected endpoints", async () => {
   const trust = new FakeTrustStore();
   trust.data.set(mcp.TRUSTED_SERVERS_KEY, ["https://a.example/mcp", "https://b.example/mcp"]);
