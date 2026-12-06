@@ -33,6 +33,8 @@ jobs:
           path: .vscode-test
           key: vscode-test-insiders-${{ runner.os }}-${{ hashFiles('scripts/run-insiders-integration.cjs', 'package-lock.json') }}
       - run: npm ci
+      - name: Lint (oxlint; correctness rules block on error)
+        run: npm run lint
       - name: Audit dependencies (advisories are non-blocking)
         run: npm run audit:dependencies
       # `npm run check` would run the unit suite twice in CI (standalone, then
