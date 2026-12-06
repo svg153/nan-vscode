@@ -54,7 +54,20 @@ export function parseProfileEntries(raw: unknown): ProfileEntry[] {
   if (!Array.isArray(raw)) {
     return [];
   }
-  return raw.filter(isValidEntry).slice(0, MAX_ENTRIES);
+  return raw
+    .filter(isValidEntry)
+    .slice(0, MAX_ENTRIES)
+    // Project onto known fields only: never carry unknown (potentially
+    // content-bearing) properties from storage back into the window.
+    .map((entry) => ({
+      modelId: entry.modelId,
+      requestLatencyMs: entry.requestLatencyMs,
+      firstTokenMs: entry.firstTokenMs,
+      totalMs: entry.totalMs,
+      promptTokens: entry.promptTokens,
+      completionTokens: entry.completionTokens,
+      timestamp: entry.timestamp,
+    }));
 }
 
 /** One latency phase across the window: min / avg / p95 (nearest-rank). */

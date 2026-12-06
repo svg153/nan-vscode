@@ -156,6 +156,31 @@ test("parseProfileEntries drops malformed persisted entries", () => {
   assert.deepEqual(parseProfileEntries("not-an-array"), []);
 });
 
+test("parseProfileEntries strips unknown fields from persisted entries", () => {
+  const polluted = {
+    modelId: "model-a",
+    requestLatencyMs: 100,
+    firstTokenMs: 200,
+    totalMs: 500,
+    promptTokens: 10,
+    completionTokens: 20,
+    timestamp: 1_700_000_000_000,
+    prompt: "secret content",
+    response: "more content",
+  };
+  const [entry] = parseProfileEntries([polluted]);
+  assert.ok(entry);
+  assert.deepEqual(new Set(Object.keys(entry)), new Set([
+    "completionTokens",
+    "firstTokenMs",
+    "modelId",
+    "promptTokens",
+    "requestLatencyMs",
+    "timestamp",
+    "totalMs",
+  ]));
+});
+
 test("parseProfileEntries caps at MAX_ENTRIES", () => {
   const entries = Array.from({ length: 30 }, (_, i) => ({
     modelId: `model-${i}`,
