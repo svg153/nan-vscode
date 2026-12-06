@@ -38,6 +38,30 @@ test("redactSensitive removes password patterns", () => {
   assert.equal(redactSensitive(input), "password=[REDACTED]");
 });
 
+test("redactSensitive removes Anthropic keys (sk-ant-) (#396)", () => {
+  const input = "My Anthropic key is sk-ant-api03-" + "d".repeat(40) + " for prod";
+  assert.equal(redactSensitive(input), "My Anthropic key is [REDACTED_API_KEY] for prod");
+});
+
+test("redactSensitive removes Azure storage connection strings (#396)", () => {
+  const input =
+    "conn: DefaultEndpointsProtocol=https;AccountName=mystore;AccountKey=abc123+/xyz==;EndpointSuffix=core.windows.net done";
+  assert.equal(redactSensitive(input), "conn: [REDACTED_TOKEN] done");
+});
+
+test("redactSensitive removes secret-adjacent key=value pairs (#396)", () => {
+  assert.equal(redactSensitive("client_secret=abcdef123456"), "client_secret=[REDACTED]");
+  assert.equal(redactSensitive("api_key: 0123456789"), "api_key=[REDACTED]");
+  assert.equal(redactSensitive("apikey = hunter2"), "apikey=[REDACTED]");
+  assert.equal(redactSensitive("token=mytoken"), "token=[REDACTED]");
+});
+
+test("redactSensitive leaves ordinary prose unchanged (#396)", () => {
+  const input =
+    "We discuss tokenization, secrets management, and API design without pasting credentials.";
+  assert.equal(redactSensitive(input), input);
+});
+
 test("redactSensitive removes GitHub tokens (ghp_ and github_pat_)", () => {
   const classic = "Token ghp_" + "a".repeat(36) + " leaked";
   const fine = "Token github_pat_" + "b".repeat(40) + " leaked";

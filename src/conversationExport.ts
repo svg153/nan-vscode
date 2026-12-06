@@ -36,7 +36,7 @@ export interface ConversationSnapshot {
 export function redactSensitive(text: string): string {
   // Common API key patterns: sk-..., key-..., token patterns
   let redacted = text;
-  // OpenAI-style keys: sk-[a-zA-Z0-9]{20,}
+  // OpenAI/Anthropic-style keys: sk-... covers sk-, sk-proj- and sk-ant- prefixes (#396)
   redacted = redacted.replace(/sk-[a-zA-Z0-9_-]{20,}/g, "[REDACTED_API_KEY]");
   // GitHub tokens: classic (ghp_, gho_, ghu_, ghs_, ghr_) and fine-grained (github_pat_)
   redacted = redacted.replace(/\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b/g, "[REDACTED_TOKEN]");
@@ -45,6 +45,9 @@ export function redactSensitive(text: string): string {
   redacted = redacted.replace(/\bglpat-[A-Za-z0-9_-]{20,}\b/g, "[REDACTED_TOKEN]");
   // JWTs: eyJ<header>.<payload>.<signature> (three dot-separated segments)
   redacted = redacted.replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, "[REDACTED_TOKEN]");
+  // Azure storage connection strings (#396): redact the whole string, including
+  // AccountName and AccountKey, before the base64 rule can partially match it.
+  redacted = redacted.replace(/DefaultEndpointsProtocol=[^\s"'`,)]+/gi, "[REDACTED_TOKEN]");
   // Base64-shaped secrets: long runs containing +, / or = padding. Pure
   // alphanumeric 40+ runs are covered by the generic rule below.
   // Single-pass form (#395): match the whole run first, then test the match
@@ -59,8 +62,12 @@ export function redactSensitive(text: string): string {
   redacted = redacted.replace(/\b[a-zA-Z0-9]{40,}\b/g, "[REDACTED_TOKEN]");
   // Bearer tokens
   redacted = redacted.replace(/Bearer\s+[a-zA-Z0-9._-]+/gi, "Bearer [REDACTED]");
-  // Password-like patterns
-  redacted = redacted.replace(/(password|passwd|pwd)\s*[:=]\s*\S+/gi, "$1=[REDACTED]");
+  // Secret-adjacent key=value pairs (#396): widen beyond passwords to the
+  // shapes users actually paste into chats (client secrets, API keys, tokens).
+  redacted = redacted.replace(
+    /\b(password|passwd|pwd|client_secret|api_?key|secret|token|access_key|private_key)\s*[:=]\s*\S+/gi,
+    "$1=[REDACTED]"
+  );
   return redacted;
 }
 
