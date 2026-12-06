@@ -300,6 +300,7 @@
     "glob": {
       "minimatch": "11.0.9"
     },
+    "cross-spawn": "^7.1.1",
     "npm": "^12.2.1",
     "test-exclude": {
       "glob": "14.0.6",

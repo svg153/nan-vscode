@@ -35,10 +35,21 @@ The 19 high entries recorded after #103 (37 total) were propagation of the `pico
 
 **Disposition and owner:** These are time-bounded exceptions, not accepted permanent risk. Repository build/release maintainers own updating the compatible toolchain and regenerating the lockfile; review the remaining exceptions by **2026-12-02**. The production-only audit (`npm audit --omit=dev`) reported zero advisories.
 
+## Critical and high baseline triage (2026-12-06, #394)
+
+The 2026-12-06 audit reported **20 advisories (0 critical after remediation, 2 high, 15 moderate, 3 low)**. Triage of the critical/high groups:
+
+| Package | Severity | Locked path and version | Runtime reachability | Remediation or exception |
+|---|---|---|---|---|
+| `cross-spawn` | Critical | `execa` → `cross-spawn@7.0.6` (resolved by project consumers, not bundled) | Development tooling only | **Resolved 2026-12-06 (#394).** `overrides["cross-spawn"] = "^7.1.1"` moves every consumer-resolved copy to `7.1.2`, above the vulnerable range `7.0.0 - 7.1.0`. Advisories: [GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m) (critical), plus the high entries in the same range. `npm audit` no longer lists `cross-spawn`; critical count is 0. |
+| `tar` | High | `npm@12.2.2` → bundled `tar@7.5.22` (`inBundle: true`) | Release tooling only | **Deferred exception (review by 2027-01-06).** All 21 open tar advisories are fixed only in `>=8.0.2`. The copy ships inside the `npm` tarball, so overrides cannot redirect it: both a top-level `overrides.tar` and a nested `overrides.npm.tar` were tested and left the bundled `7.5.22` in place (npm does not apply overrides to `inBundle` dependencies). Bumping npm does not help either — `npm@12.2.3` (latest) still declares `tar ^7.5.22`. Closes when upstream npm bundles `tar >=8.0.2`. |
+| `npm` | High | `npm@12.2.2` via bundled `@npmcli/arborist`, `minimatch`, `tar`, and other bundled copies | Release tooling only | **Deferred exception (review by 2027-01-06).** Every `via` entry for this group is a bundled copy inside the `npm` tarball (same `inBundle` limitation as `tar` above). It never reaches the VSIX (release/CI tooling, zero production dependencies, `vsce package --no-dependencies`). Closes when upstream npm ships patched bundled dependencies. |
+
 ## Remediation log
 
 | Date | Package | Change | Verification |
 |---|---|---|---|
+| 2026-12-06 | `cross-spawn` | `overrides["cross-spawn"] = "^7.1.1"`; lockfile regenerated so every consumer-resolved copy moves from `7.0.6` to `7.1.2` (#394) | `npm ls cross-spawn --all` reports `7.1.2` for every instance; `npm audit --package-lock-only` no longer lists `cross-spawn` and reports 0 critical. No `tar` override was kept: npm does not apply overrides to bundled (`inBundle: true`) dependencies, verified empirically for both top-level and `npm`-nested forms |
 | 2026-11-17 | `brace-expansion` | `overrides.npm` set to `^11.21.2`; lockfile regenerated so the bundled copy moves from `5.0.9` to `5.0.12` (#146, #153) | `npm ls brace-expansion --all` reports `5.0.12` for both instances; `npm audit --package-lock-only` no longer lists `brace-expansion` |
 | 2026-11-17 | `minimatch` | Per-consumer `overrides` pin `@vscode/vsce`, `glob` and `test-exclude` to `minimatch@11.0.9`; lockfile regenerated (#148, #154) | `npm ls minimatch --all` reports `11.0.9` for every instance resolved by this project's consumers. The `npm` tarball's bundled `10.2.5` (`node_modules/npm/node_modules/minimatch`, `inBundle: true`) stays behind — alert #40 now points at that copy only and is tracked as a deferred exception above |
 | 2026-11-17 | `undici` | No `undici` override added: the `overrides.npm` pin to `^11.21.2` from #153 already ships the patched `6.29.1` inside the npm tarball (#150) | `npm ls undici --all` reports `7.30.1` (root, `@semantic-release/github`), `6.29.1` (`@actions/http-client`) and `6.29.1` (`npm` → `node-gyp`), all outside every advisory range (`<6.29.1`, `>=7.0.0 <7.30.1`, `<6.28.1`, `>=7.0.0 <7.29.1`); `npm audit --package-lock-only` no longer lists `undici` |
