@@ -47,6 +47,7 @@ import {
 } from "./usagePresentation";
 import { UsageTracker } from "./usageTracker";
 import { FAILOVER_SETTING, FAILOVER_WARNING, failoverWarningPending } from "./failover";
+import { createMcpServerDefinitionProvider, MCP_PROVIDER_ID } from "./mcp";
 import {
   MANAGE_PROVIDER_ACTION,
   SHOW_DIAGNOSTICS_ACTION,
@@ -307,11 +308,16 @@ export function activate(context: vscode.ExtensionContext): {
     void vscode.window.showWarningMessage(FAILOVER_WARNING);
   };
   warnFailoverOnce();
+  // MCP server discovery is deny-by-default (#345): nothing is provided unless
+  // nanBuilders.mcp.enabled is true and the server id is in nanBuilders.mcp.toolAllowlist.
+  const mcpServerDefinitions = createMcpServerDefinitionProvider();
+  context.subscriptions.push(mcpServerDefinitions);
   context.subscriptions.push(
     usage,
     provider,
     inlineRegistrationCleanup,
     vscode.lm.registerLanguageModelChatProvider(PROVIDER_VENDOR, provider),
+    vscode.lm.registerMcpServerDefinitionProvider(MCP_PROVIDER_ID, mcpServerDefinitions),
     vscode.commands.registerCommand("nanBuilders.manage", () => manageProvider(context, provider, refreshAccountUsage)),
     vscode.commands.registerCommand("nanBuilders.refreshModels", async () => {
       provider.refresh();

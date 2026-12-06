@@ -75,6 +75,12 @@
         }
       }
     ],
+    "mcpServerDefinitionProviders": [
+      {
+        "id": "nanBuilders.mcp",
+        "label": "NaN Builders MCP Servers"
+      }
+    ],
     "commands": [
       {
         "command": "nanBuilders.manage",
@@ -273,6 +279,71 @@
                   "default": false,
                   "scope": "machine",
                   "markdownDescription": "Opt-in failover for chat requests. When a profile's key is rate limited (`rate_limit_exceeded`), the request is retried **once** with the next configured profile that has its own key, and the throttled key cools down for the gateway's `Retry-After` (60 s when absent, capped at 300 s). Off by default: routing stays fixed. Use it only with accounts you own and pay for — NaN issues one personal, non-transferable key per member, and several keys do not pool into a larger allowance. Billing failures (`insufficient_quota`) and authentication failures never fail over."
+                                  },
+                                  "nanBuilders.mcp.enabled": {
+                                    "type": "boolean",
+                                    "default": false,
+                                    "scope": "machine",
+                                    "markdownDescription": "Master switch for NaN Builders MCP server discovery (#345). Deny-by-default: when false, no MCP servers are provided even if `nanBuilders.mcp.servers` and `nanBuilders.mcp.toolAllowlist` are configured."
+                                  },
+                                  "nanBuilders.mcp.servers": {
+                                    "type": "array",
+                                    "default": [],
+                                    "scope": "machine",
+                                    "items": {
+                                      "type": "object",
+                                      "required": ["id", "label", "type"],
+                                      "properties": {
+                                        "id": {
+                                          "type": "string",
+                                          "description": "Unique identifier used for allowlisting in `nanBuilders.mcp.toolAllowlist`."
+                                        },
+                                        "label": {
+                                          "type": "string",
+                                          "description": "Human-readable name shown in the editor."
+                                        },
+                                        "type": {
+                                          "type": "string",
+                                          "enum": ["stdio", "http"],
+                                          "description": "Transport type: a local process (stdio) or Streamable HTTP."
+                                        },
+                                        "command": {
+                                          "type": "string",
+                                          "description": "stdio only: executable to spawn."
+                                        },
+                                        "args": {
+                                          "type": "array",
+                                          "items": { "type": "string" },
+                                          "description": "stdio only: command-line arguments."
+                                        },
+                                        "env": {
+                                          "type": "object",
+                                          "additionalProperties": { "type": "string" },
+                                          "description": "stdio only: extra environment variables (string values only)."
+                                        },
+                                        "url": {
+                                          "type": "string",
+                                          "description": "http only: server URL (http or https)."
+                                        },
+                                        "headers": {
+                                          "type": "object",
+                                          "additionalProperties": { "type": "string" },
+                                          "description": "http only: request headers (string values only)."
+                                        },
+                                        "version": {
+                                          "type": "string",
+                                          "description": "Optional version marker; changing it prompts the editor to refresh tools."
+                                        }
+                                      }
+                                    },
+                                    "markdownDescription": "MCP servers NaN Builders can provide. Each entry needs `id`, `label` and `type`; stdio entries need `command`, http entries need `url`. Malformed entries are ignored."
+                                  },
+                                  "nanBuilders.mcp.toolAllowlist": {
+                                    "type": "array",
+                                    "default": [],
+                                    "items": { "type": "string" },
+                                    "scope": "machine",
+                                    "markdownDescription": "Server ids allowed to be provided (matches `nanBuilders.mcp.servers[].id`). Empty means deny everything: no server is provided without an explicit allowlist entry."
                 }
       }
     }
