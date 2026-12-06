@@ -6,8 +6,26 @@ import {
   clearAuditEvents,
   formatAuditForDisplay,
   getAuditEvents,
+  listAuditLabels,
   recordAuditEvent,
+  setAuditPersistence,
 } from "../src/auditEvents";
+import type { AuditEvent, AuditPersistence } from "../src/auditEvents";
+
+function createFakePersistence(initial: AuditEvent[] = []): AuditPersistence & { saved: AuditEvent[][] } {
+  let stored: AuditEvent[] = initial.map((e) => ({ ...e }));
+  const saved: AuditEvent[][] = [];
+  return {
+    saved,
+    load: () => stored.map((e) => ({ ...e })),
+    save: (events) => {
+      stored = events.map((e) => ({ ...e }));
+      saved.push(stored.map((e) => ({ ...e })));
+    },
+  };
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 test("records events with label, timestamp, and count", () => {
   clearAuditEvents();
@@ -85,4 +103,144 @@ test("getAuditEvents returns a copy, not the internal buffer", () => {
   const snapshot = getAuditEvents();
   snapshot[0]!.label = "mutated";
   assert.equal(getAuditEvents()[0]!.label, "test.event");
+});
+
+// --- Persistence across sessions (#435) ---
+
+test("recorded events are saved to persistence", () => {
+  setAuditPersistence(undefined);
+  clearAuditEvents();
+  const store = createFakePersistence();
+  setAuditPersistence(store);
+  recordAuditEvent("mcp.resolve.start");
+  recordAuditEvent("mcp.resolve.start");
+  assert.equal(store.saved.length >= 1, true);
+  const last = store.saved[store.saved.length - 1]!;
+  assert.equal(last.length, 1);
+  assert.equal(last[0]!.label, "mcp.resolve.start");
+  assert.equal(last[0]!.count, 2);
+});
+
+test("events restored from persistence survive a simulated reload", () => {
+  setAuditPersistence(undefined);
+  clearAuditEvents();
+  const store = createFakePersistence();
+  setAuditPersistence(store);
+  recordAuditEvent("secretStoreMissing");
+  recordAuditEvent("mcp.consent.granted");
+  // Simulate window reload: fresh session restores from the same persisted store.
+  setAuditPersistence(undefined);
+  const reloaded = createFakePersistence(store.load() as AuditEvent[]);
+  setAuditPersistence(reloaded);
+  const events = getAuditEvents();
+  assert.equal(events.length, 2);
+  assert.ok(events.some((e) => e.label === "secretStoreMissing"));
+  assert.ok(events.some((e) => e.label === "mcp.consent.granted"));
+});
+
+test("malformed persisted entries are dropped on restore", () => {
+  setAuditPersistence(undefined);
+  clearAuditEvents();
+  const bogus = [
+    { label: "good.event", at: new Date().toISOString(), count: 1 },
+    { label: 42, at: new Date().toISOString(), count: 1 },
+    { label: "bad.date", at: "not-a-date", count: 1 },
+    { label: "zero.count", at: new Date().toISOString(), count: 0 },
+    "not-an-object",
+  ] as unknown as AuditEvent[];
+  setAuditPersistence(createFakePersistence(bogus));
+  const events = getAuditEvents();
+  assert.equal(events.length, 1);
+  assert.equal(events[0]!.label, "good.event");
+});
+
+test("restored buffer stays capped at MAX_AUDIT_EVENTS", () => {
+  setAuditPersistence(undefined);
+  clearAuditEvents();
+  const many: AuditEvent[] = [];
+  for (let i = 0; i < MAX_AUDIT_EVENTS + 50; i++) {
+    many.push({ label: `event.${i}`, at: new Date().toISOString(), count: 1 });
+  }
+  setAuditPersistence(createFakePersistence(many));
+  assert.equal(getAuditEvents().length, MAX_AUDIT_EVENTS);
+});
+
+// --- Sanitization of persisted content (#435) ---
+
+test("labels containing secrets are never recorded or persisted", () => {
+  setAuditPersistence(undefined);
+  clearAuditEvents();
+  const store = createFakePersistence();
+  setAuditPersistence(store);
+  recordAuditEvent("mcp.resolve key=sk-live-abc123456789");
+  recordAuditEvent("Bearer abcdefghijklmnop");
+  recordAuditEvent("safe.label");
+  const events = getAuditEvents();
+  assert.equal(events.length, 1);
+  assert.equal(events[0]!.label, "safe.label");
+  const serialized = JSON.stringify(store.load()).toLowerCase();
+  assert.ok(!/sk-|bearer/.test(serialized));
+});
+
+// --- Label and date filters (#435) ---
+
+test("label filter returns only matching events (case-insensitive substring)", () => {
+  setAuditPersistence(undefined);
+  clearAuditEvents();
+  recordAuditEvent("mcp.resolve.start");
+  recordAuditEvent("mcp.consent.granted");
+  recordAuditEvent("secretStoreMissing");
+  const mcp = getAuditEvents({ label: "MCP" });
+  assert.equal(mcp.length, 2);
+  assert.ok(mcp.every((e) => e.label.toLowerCase().includes("mcp")));
+  const exact = getAuditEvents({ label: "secretStore" });
+  assert.equal(exact.length, 1);
+  assert.equal(exact[0]!.label, "secretStoreMissing");
+  assert.equal(getAuditEvents({ label: "" }).length, 3);
+  assert.equal(getAuditEvents().length, 3);
+});
+
+test("date range filters: today, 7d, and all", () => {
+  setAuditPersistence(undefined);
+  clearAuditEvents();
+  const store = createFakePersistence([
+    { label: "fresh.today", at: new Date().toISOString(), count: 1 },
+    { label: "fresh.three-days", at: new Date(Date.now() - 3 * DAY_MS).toISOString(), count: 1 },
+    { label: "old.ten-days", at: new Date(Date.now() - 10 * DAY_MS).toISOString(), count: 1 },
+  ]);
+  setAuditPersistence(store);
+
+  const today = getAuditEvents({ dateRange: "today" });
+  assert.equal(today.length, 1);
+  assert.equal(today[0]!.label, "fresh.today");
+
+  const week = getAuditEvents({ dateRange: "7d" });
+  assert.equal(week.length, 2);
+  assert.ok(week.every((e) => e.label !== "old.ten-days"));
+
+  const all = getAuditEvents({ dateRange: "all" });
+  assert.equal(all.length, 3);
+
+  const combined = getAuditEvents({ label: "old", dateRange: "all" });
+  assert.equal(combined.length, 1);
+  assert.equal(combined[0]!.label, "old.ten-days");
+});
+
+test("formatAuditForDisplay honors filters", () => {
+  setAuditPersistence(undefined);
+  clearAuditEvents();
+  recordAuditEvent("mcp.resolve.start");
+  recordAuditEvent("secretStoreMissing");
+  const display = formatAuditForDisplay({ label: "mcp." });
+  assert.equal(display.length, 1);
+  assert.equal(display[0]!.label, "mcp.resolve.start");
+});
+
+test("listAuditLabels returns distinct sorted labels", () => {
+  setAuditPersistence(undefined);
+  clearAuditEvents();
+  recordAuditEvent("b.event");
+  recordAuditEvent("a.event");
+  recordAuditEvent("b.event");
+  assert.deepEqual(listAuditLabels(), ["a.event", "b.event"]);
 });
