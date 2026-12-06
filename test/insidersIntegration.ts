@@ -253,13 +253,22 @@ export async function run(): Promise<void> {
     assert.equal(chatRequest?.stream, true);
     // defaultReasoningEffort = auto: GLM documents minimal..max, so the per-model default is medium.
     assert.equal(chatRequest?.reasoning_effort, "medium");
-    assert.deepEqual(testApi.readTestUsageHistory(), [{
+    // Usage recording is persisted asynchronously (usageTracker.record → persistQueue →
+    // globalState), so the sendRequest promise can resolve before the flush lands.
+    // Poll until the expected entry appears without relaxing what is verified.
+    assert.deepEqual(await waitForUsageHistory(testApi, {
       date: new Date().toISOString().slice(0, 10),
       modelId: "glm5.3-flash",
       requests: 1,
       promptTokens: 2,
       completionTokens: 1,
-    }]);
+    }), [{
+      date: new Date().toISOString().slice(0, 10),
+      modelId: "glm5.3-flash",
+      requests: 1,
+      promptTokens: 2,
+      completionTokens: 1,
+    }], "Usage history was not persisted after the chat request completed.");
 
     assert.equal(await testApi.clearTestUsageHistory(), true);
     assert.deepEqual(testApi.readTestUsageHistory(), []);
@@ -410,6 +419,38 @@ export async function run(): Promise<void> {
       fs.rmSync(tempDir, { recursive: true, force: true });
     }
     await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+  }
+}
+
+/**
+ * Polls `readTestUsageHistory` until its deepEqual against `expectedEntry`
+ * succeeds, then returns the persisted history array. Throws the last
+ * assertion error if persistence does not land within `timeoutMs`.
+ */
+async function waitForUsageHistory(
+  testApi: { readTestUsageHistory(): unknown },
+  expectedEntry: {
+    date: string;
+    modelId: string;
+    requests: number;
+    promptTokens: number;
+    completionTokens: number;
+  },
+  timeoutMs = 5_000,
+): Promise<unknown[]> {
+  const deadline = Date.now() + timeoutMs;
+  let lastHistory: unknown;
+  for (;;) {
+    lastHistory = testApi.readTestUsageHistory();
+    try {
+      assert.deepEqual(lastHistory, [expectedEntry]);
+      return lastHistory as unknown[];
+    } catch (error) {
+      if (Date.now() >= deadline) {
+        throw error;
+      }
+      await new Promise<void>((resolve) => setTimeout(resolve, 50));
+    }
   }
 }
 
