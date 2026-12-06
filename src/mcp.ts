@@ -63,8 +63,10 @@ export const revokeTrustedHttpServers = async (trust?: McpTrustStore, endpoints?
   }
   const remaining = current.filter((entry) => !targets.has(entry));
   // Stamp before the store write: an in-flight consent grant re-checks this
-  // sequence, so a revoke that began before the grant resumes is always
-  // detected even while the storage write is still in flight (#400).
+  // sequence, so a revoke stamped before the grant's re-check is detected even
+  // while the storage write is still in flight (#400). Detection is
+  // best-effort: a revoke stamped after the re-check can still be missed —
+  // see the JSDoc above.
   for (const entry of revoked) {
     revocationCounter += 1;
     revocationSeq.set(entry, revocationCounter);
