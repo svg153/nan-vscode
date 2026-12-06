@@ -47,6 +47,7 @@ import {
 } from "./usagePresentation";
 import { UsageTracker } from "./usageTracker";
 import { FAILOVER_SETTING, FAILOVER_WARNING, failoverWarningPending } from "./failover";
+import { formatAuditForDisplay, recordAuditEvent } from "./auditEvents";
 import {
   MANAGE_PROVIDER_ACTION,
   SHOW_DIAGNOSTICS_ACTION,
@@ -383,6 +384,7 @@ export function activate(context: vscode.ExtensionContext): {
       picker.onDidHide(() => picker.dispose());
       picker.show();
     }),
+          vscode.commands.registerCommand("nanBuilders.showAuditEvents", () => showAuditEvents()),
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration("nanBuilders")) {
         provider.refresh();
@@ -689,6 +691,26 @@ async function showAvailableModels(provider: NanChatModelProvider): Promise<void
   diagnostic("showModels.copied", { model: pick.model });
   vscode.window.showInformationMessage(`NaN Builders: copied ${pick.model} to the clipboard.`);
 }
+
+  /** Display recent MCP audit events in a QuickPick (labels and counts only, no sensitive values). */
+  function showAuditEvents(): void {
+    const events = formatAuditForDisplay();
+    if (events.length === 0) {
+      vscode.window.showInformationMessage("No MCP audit events recorded yet.");
+      return;
+    }
+    const picker = vscode.window.createQuickPick<vscode.QuickPickItem>();
+    picker.title = "MCP Audit Events";
+    picker.placeholder = "Recent lifecycle events (labels and counts only)";
+    picker.items = events.map((e) => ({
+      label: e.label,
+      detail: e.detail,
+      description: e.timestamp,
+    }));
+    picker.onDidAccept(() => picker.dispose());
+    picker.onDidHide(() => picker.dispose());
+    picker.show();
+  }
 
 function toAvailableModelOptions(
   models: readonly vscode.LanguageModelChatInformation[],
