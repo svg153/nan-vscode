@@ -46,6 +46,7 @@ import {
   type UsageLink,
 } from "./usagePresentation";
 import { UsageTracker } from "./usageTracker";
+import { Profiler, getModelStats } from "./profiler";
 import { FAILOVER_SETTING, FAILOVER_WARNING, failoverWarningPending } from "./failover";
 import {
   MANAGE_PROVIDER_ACTION,
@@ -195,7 +196,9 @@ export function activate(context: vscode.ExtensionContext): {
         .get<number>("maxParallelRequests", DEFAULT_MAX_PARALLEL_REQUESTS),
     ),
   );
-  const provider = new NanChatModelProvider(context, usage, endpointGuard, slotQueues);
+  const profiler = new Profiler();
+  diagnostic("activate.profiler.created");
+  const provider = new NanChatModelProvider(context, usage, profiler, endpointGuard, slotQueues);
   let inlineStartupGate: (() => Promise<void>) | undefined;
   let inlineTestSource: vscode.CancellationTokenSource | undefined;
   let inlineRegistrationSelector: vscode.DocumentSelector | undefined;
@@ -293,6 +296,14 @@ export function activate(context: vscode.ExtensionContext): {
 
   // Recorded once so the vendor id in use is visible in diagnostics (#118).
   diagnostic("activate.provider.vendor", { vendor: PROVIDER_VENDOR });
+  let profilingChannel: vscode.OutputChannel | undefined;
+  const profilingOutputChannel = (): vscode.OutputChannel => {
+    if (!profilingChannel) {
+      profilingChannel = vscode.window.createOutputChannel("NaN Builders Profiling", "markdown");
+      context.subscriptions.push(profilingChannel);
+    }
+    return profilingChannel;
+  };
   // Opt-in failover (#144) only ever uses accounts the user owns and pays for:
   // NaN issues one personal, non-transferable key per member, so several keys
   // are not a pooled allowance. The reminder appears once, on first enable.
@@ -322,6 +333,7 @@ export function activate(context: vscode.ExtensionContext): {
     vscode.commands.registerCommand("nanBuilders.showDiagnostics", () =>
       showDiagnostics(context, provider, reportOutputChannel()),
     ),
+        vscode.commands.registerCommand("nanBuilders.showProfiling", () => showProfiling(profiler, profilingOutputChannel)),
     vscode.commands.registerCommand("nanBuilders.copyDiagnostics", () => copyDiagnostics(context, provider)),
     vscode.commands.registerCommand("nanBuilders.setReasoningEffort", () => setModelReasoningEffort(provider)),
     vscode.commands.registerCommand("nanBuilders.setCompletionModel", () => setCompletionModel(provider)),
@@ -1530,6 +1542,48 @@ async function copyDiagnostics(
   }
   vscode.window.showInformationMessage(DIAGNOSTICS_COPIED_MESSAGE);
 }
+
+  function showProfiling(profiler: Profiler, getChannel: () => vscode.OutputChannel): void {
+    const entries = profiler.getEntries();
+    if (entries.length === 0) {
+      vscode.window.showInformationMessage("NaN Builders Profiling: no requests recorded yet.");
+      return;
+    }
+    const stats = profiler.getStats();
+    const modelStats = getModelStats(entries);
+    const lines: string[] = [
+      "# NaN Builders Profiling",
+      "",
+      `Requests in window: ${stats.requestCount}`,
+      "",
+      "## Aggregate",
+      `- Avg request latency: ${stats.avgRequestLatencyMs} ms`,
+      `- Avg first token: ${stats.avgFirstTokenMs >= 0 ? `${stats.avgFirstTokenMs} ms` : "N/A"}`,
+      `- Avg total: ${stats.avgTotalMs} ms`,
+      `- Min request latency: ${stats.minRequestLatencyMs} ms`,
+      `- Max request latency: ${stats.maxRequestLatencyMs} ms`,
+      `- Min total: ${stats.minTotalMs} ms`,
+      `- Max total: ${stats.maxTotalMs} ms`,
+      `- Total prompt tokens: ${stats.totalPromptTokens.toLocaleString()}`,
+      `- Total completion tokens: ${stats.totalCompletionTokens.toLocaleString()}`,
+      "",
+      "## Per model",
+    ];
+    for (const [modelId, ms] of modelStats) {
+      lines.push(`- ${modelId}: ${ms.count} request(s), avg ${ms.avgLatency} ms, prompt ${ms.totalPrompt.toLocaleString()} + completion ${ms.totalCompletion.toLocaleString()} tokens`);
+    }
+    lines.push("", "## Recent entries (most recent first)");
+    for (const e of entries.slice(0, 10)) {
+      const firstToken = e.firstTokenMs >= 0 ? `${e.firstTokenMs} ms` : "no text token";
+      lines.push(
+        `- ${new Date(e.timestamp).toLocaleTimeString()} | ${e.modelId} | request ${e.requestLatencyMs} ms | first token ${firstToken} | total ${e.totalMs} ms | tokens ${e.promptTokens}+${e.completionTokens}`,
+      );
+    }
+    const channel = getChannel();
+    channel.clear();
+    channel.appendLine(lines.join("\n"));
+    channel.show();
+  }
 
 function accountItems(account: AccountUsageService): vscode.QuickPickItem[] {
   const snapshot = account.snapshot;
