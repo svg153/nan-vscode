@@ -76,6 +76,20 @@ export class HttpEndpointGuard implements HttpEndpointAuthorizer {
   }
 }
 
+/**
+ * Classifies the endpoints that require consent for this guard's own outbound
+ * requests (provider chat, inline completion, account usage, usage API).
+ *
+ * Decision (#378, option b — keep http-only): this guard's consent threat model
+ * is transport-level exposure; the prompt warns that the API key travels over
+ * *unencrypted* HTTP where a network observer can read it. HTTPS endpoints
+ * encrypt the key in transit, so that exposure does not apply. The remaining
+ * risk (a misconfigured base URL sending the key to an unintended host) is a
+ * configuration-trust concern rather than a transport one, and prompting on
+ * every https API would cause prompt fatigue and dilute consent.
+ * Remote MCP servers are the deliberate exception: they execute tools wherever
+ * they are hosted, so MCP consent covers http *and* https (`src/mcp.ts`, #346).
+ */
 export function remoteHttpEndpoint(baseUrl: string): string | undefined {
   return classifyRemoteEndpoint(baseUrl, ["http:"]);
 }
