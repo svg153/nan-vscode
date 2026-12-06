@@ -513,6 +513,51 @@ test("revoke during an in-flight consent prompt prevents re-persisting the endpo
   }
 });
 
+test("revoke stamping before the store write is detected even when the write is slow", async () => {
+  resetSettings();
+  const trust = new FakeTrustStore();
+  // Store whose update commits only after a macrotask, so the revoke's write
+  // is still in flight when the consent grant resumes (#400 interleaving).
+  const slowTrust = {
+    get: <T>(key: string): T | undefined => trust.get<T>(key),
+    update: (key: string, value: unknown): Promise<void> =>
+      new Promise((resolve) => {
+        setTimeout(() => {
+          trust.data.set(key, value);
+          resolve();
+        }, 20);
+      }),
+  };
+  let grant: (() => void) | undefined;
+  const provider = mcp.createMcpServerDefinitionProvider({
+    trust: slowTrust,
+    confirmHttpServer: () =>
+      new Promise<boolean>((resolve) => {
+        grant = () => resolve(true);
+      }),
+  });
+  try {
+    const server = httpServerDefinition("https://example.com/mcp");
+    const resolving = provider.resolveMcpServerDefinition?.(
+      server as unknown as import("vscode").McpServerDefinition,
+      undefined as never,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    trust.data.set(mcp.TRUSTED_SERVERS_KEY, ["https://example.com/mcp"]);
+    // Revoke begins while its store write is still pending.
+    const revokePromise = mcp.revokeTrustedHttpServers(slowTrust);
+    // Grant lands before the revoke's write commits.
+    grant?.();
+    const resolved = await resolving;
+    assert.equal(resolved, server);
+    await revokePromise;
+    // The endpoint was not re-persisted: the revoke's write stands.
+    assert.deepEqual(trust.data.get(mcp.TRUSTED_SERVERS_KEY), []);
+  } finally {
+    provider.dispose();
+  }
+});
+
 test("revokeTrustedHttpServers removes only the selected endpoints", async () => {
   const trust = new FakeTrustStore();
   trust.data.set(mcp.TRUSTED_SERVERS_KEY, ["https://a.example/mcp", "https://b.example/mcp"]);
