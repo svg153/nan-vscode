@@ -276,11 +276,41 @@ No alternate chat webview is created; the provider uses the built-in VS Code Cha
 
 ## Troubleshooting
 
+### A profile has no API key
+
+- A request routed to a profile without a key fails with an explicit, actionable message: `NaN Builders profile "<id>" has no API key. Run 'NaN Builders: Manage Provider', open Profiles, and set the key for that profile.` (`src/provider.ts:95-102`).
+- A key-less profile's models are not listed; the picker states `… has no API key. Add one to list the models it can use.` (`src/extension.ts:637`).
+- **Steps:** run **NaN Builders: Manage Provider** → Profiles → set or replace the key for that profile, then run **NaN Builders: Show Diagnostics** to confirm the profile reports `configured` — the report lists each profile and whether it has a key, without reading any value ([Diagnostics](#diagnostics)).
+- Keys live in SecretStorage of the host where the extension runs; in WSL/SSH/Dev Container windows enter the key on that remote host ([Remote workspaces](#remote-workspaces)).
+
+### Timeouts: the model does not respond
+
+- Every chat request has two deadlines (`src/openai/timeouts.ts:3-18`):
+  - **Connect** — response headers must arrive within `nanBuilders.connectTimeoutSeconds` (default 20 s).
+  - **Stream idle** — no chunk for `nanBuilders.streamIdleTimeoutSeconds` (default 120 s). The idle timer re-arms on every chunk, so a slow but alive stream is never cut off by a total deadline (`src/openai/timeouts.ts:29-37`).
+- The timeout error itself names the setting to raise — `…raise nanBuilders.connectTimeoutSeconds for a slower gateway` or `…Raise nanBuilders.streamIdleTimeoutSeconds for models with longer silent reasoning phases` (`src/openai/request.ts:38-45`). Values are clamped to 1–3600 s (`src/openai/timeouts.ts:21-26`).
+- **Steps:** first check the network and endpoint with **NaN Builders: Test Connection** ([Diagnostics](#diagnostics)); if the gateway is slow or the model reasons silently for long phases, raise the matching setting. Pressing Stop cancels the request; only the timeouts above abort it automatically.
+
+### Failover on throttle
+
+- Off by default: requests stay on fixed profile routing (`nanBuilders.failoverOnThrottle`, `src/failover.ts:17-18`; default `false`).
+- When enabled, a rate-limited profile key hops at most once per request to another profile you own, with a per-key cooldown; transient-failure retries run before the failover hop, so the two compose instead of competing (`src/retry.ts:11-13`, `src/provider.ts:314-318`).
+- Enabling it shows a one-time warning that failover only ever uses accounts you own and pay for (`src/extension.ts:296-309`; warning text in `src/failover.ts:28-33`).
+- **Steps:** leave it off unless you own several profiles and accept that a throttled request may be served by another of your keys. **NaN Builders: Show Diagnostics** reports `Failover on throttle: on/off` and which keys are cooling down with seconds left ([Diagnostics](#diagnostics)).
+
+### Connection issues: endpoint, loopback, gateways
+
+- Plain-HTTP endpoints that are not loopback trigger a one-time consent prompt before the stored key is sent; a declined endpoint stays blocked for the session, while HTTPS and loopback HTTP endpoints never prompt ([Recipe notes](#recipe-custom-openai-compatible-server-with-auto-discovery)).
+- For a corporate gateway, proxy, or local server (LM Studio, vLLM, Ollama's OpenAI endpoint), point `nanBuilders.apiBaseUrl` at it and follow the [custom OpenAI-compatible server recipe](#recipe-custom-openai-compatible-server-with-auto-discovery) with `"nanBuilders.discoveryMode": "auto"`. The base URL is machine-scoped, so a workspace cannot redirect the stored key to another endpoint ([Security](#security)).
+- If nothing connects, run **NaN Builders: Test Connection**: it reports the base URL, the HTTP status, the sanitized gateway error, and the command to run next ([Diagnostics](#diagnostics)).
+- In WSL/SSH/Dev Container windows the provider prefers the workspace extension host; install the extension and configure the key in that remote host's SecretStorage ([Remote workspaces](#remote-workspaces)).
+
+### General checks
+
 - **No models appear:** validate the key, then refresh models. Check that the key can call `/v1/models`.
 - **A model is missing:** the API key does not currently return that model, or it is a known non-chat endpoint.
 - **A request stops without text:** NaN may have hit a reasoning-only truncation; try a shorter prompt or a model with adjustable reasoning.
 - **Earlier turns seem to be missing:** the conversation exceeded the model's input budget and the middle turns were trimmed to fit. Start a new chat if the model needs those earlier details; enable `nanBuilders.diagnostics.enabled` to see how many units were dropped and the estimated tokens before and after.
-- **Remote or WSL window:** the provider prefers the workspace extension host; install the extension and configure the key in that remote host's SecretStorage.
 - **Key safety:** use **Clear API key** from the management command to remove it from SecretStorage.
 
 ## Security
