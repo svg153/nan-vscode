@@ -1418,3 +1418,63 @@ test("retries on the same key before the opt-in failover hops to another profile
     globalThis.fetch = originalFetch;
   }
 });
+test("skips conversation recording when nanBuilders.recordConversations is disabled (#398)", async () => {
+  const originalFetch = globalThis.fetch;
+  const harness = createHarness(async (input) =>
+    String(input).endsWith("/models")
+      ? modelListResponse({ data: [{ id: "mimo-v2.6-flash" }] })
+      : new Response(ssePayload("recorded reply")),
+  );
+  try {
+    const model = await discoverChatModel(harness.provider);
+    const messages = [
+      {
+        role: 1 as vscode.LanguageModelChatMessageRole.User,
+        content: [new FakeLanguageModelTextPart("hello")],
+      },
+    ] as unknown as vscode.LanguageModelChatMessage[];
+
+    // Opted out: a completed turn must not leave any recorded conversation.
+    settings.set("recordConversations", false);
+    await harness.provider.provideLanguageModelChatResponse(
+      model,
+      messages,
+      { toolMode: 1 as vscode.LanguageModelChatToolMode },
+      chatProgress([]),
+      new TestCancellationToken(),
+    );
+    assert.equal(harness.provider.getLatestConversation(), undefined);
+
+    // Explicitly on: the completed turn is recorded.
+    settings.set("recordConversations", true);
+    await harness.provider.provideLanguageModelChatResponse(
+      model,
+      messages,
+      { toolMode: 1 as vscode.LanguageModelChatToolMode },
+      chatProgress([]),
+      new TestCancellationToken(),
+    );
+    const enabled = harness.provider.getLatestConversation();
+    assert.ok(enabled);
+    assert.equal(enabled.modelId, "mimo-v2.6-flash");
+    assert.equal(enabled.turns[0]?.text, "hello");
+    // The streamed assistant reply must land in the snapshot too (#398 nit).
+    assert.equal(enabled.turns[1]?.text, "recorded reply");
+
+    // Unset behaves like on (default), so the opt-out never regresses silently.
+    settings.delete("recordConversations");
+    await harness.provider.provideLanguageModelChatResponse(
+      model,
+      messages,
+      { toolMode: 1 as vscode.LanguageModelChatToolMode },
+      chatProgress([]),
+      new TestCancellationToken(),
+    );
+    const unset = harness.provider.getLatestConversation();
+    assert.ok(unset);
+    assert.equal(unset.turns[0]?.text, "hello");
+  } finally {
+    harness.provider.dispose();
+    globalThis.fetch = originalFetch;
+  }
+});
