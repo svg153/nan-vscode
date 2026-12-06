@@ -7,7 +7,14 @@ const script = join(resolve(__dirname, "..", ".."), "scripts", "factory-metrics.
 
 /* eslint-disable @typescript-eslint/no-var-requires */
 const metricsModule = require(script) as {
-  buildMetrics: (state: unknown, pullRequests: Map<number, unknown>) => { repo: string; round: number; rows: unknown[] };
+  buildMetrics: (state: unknown, pullRequests: Map<number, unknown>, failedPrs?: Set<number>) => {
+    repo: string;
+    round: number;
+    rows: unknown[];
+    unknownPrs: number[];
+    ghDegraded: boolean;
+    failedPrs: number[];
+  };
   renderTable: (metrics: unknown) => string;
   formatLatency: (minutes: number | null) => string;
   mergeLatencyMinutes: (pr: unknown) => number | null;
@@ -86,21 +93,39 @@ test("buildMetrics aggregates issues, PR states, latency and test files per roun
   );
 });
 
-test("unknown PRs are counted without breaking the table", () => {
+test("unknown PRs are counted and listed without breaking the table", () => {
   const metrics = metricsModule.buildMetrics(STATE, new Map());
   const rows = metrics.rows as Array<Record<string, unknown>>;
   assert.equal(rows[0].prs, 2);
   assert.equal(rows[0].open, 0);
   assert.equal(rows[0].avgLatency, null);
+  assert.equal(rows[0].unknownPrs, 2);
+  assert.deepEqual(rows[0].unknownPrList, [201, 202]);
+  assert.deepEqual(metrics.unknownPrs, [201, 202, 203]);
+  assert.equal(metrics.ghDegraded, false);
+});
+
+test("failed gh calls mark the source as degraded without breaking metrics", () => {
+  const metrics = metricsModule.buildMetrics(STATE, PRS, new Set([203]));
+  assert.equal(metrics.ghDegraded, true);
+  assert.deepEqual(metrics.failedPrs, [203]);
+  const table = metricsModule.renderTable(metrics);
+  assert.match(table, /gh source degraded/);
+  assert.match(table, /#203/);
+  // Known PRs still contribute their metrics.
+  const rows = metrics.rows as Array<Record<string, unknown>>;
+  assert.equal(rows[0].merged, 1);
 });
 
 test("renderTable emits a markdown table with header, rows and totals", () => {
   const metrics = metricsModule.buildMetrics(STATE, PRS);
   const table = metricsModule.renderTable(metrics);
   assert.match(table, /# Factory metrics — round 2 \(svg153\/nan-vscode\)/);
-  assert.match(table, /\| Round \| Issues \| PRs \| Open \| Merged \| Avg merge latency \| Test files changed \|/);
-  assert.match(table, /\| 1 \| 2 \| 2 \| 1 \| 1 \| 60 min \| 1 \|/);
-  assert.match(table, /\| \*\*Total\*\* \| \*\*2\*\* \| \*\*3\*\* \| \*\*1\*\* \| \*\*2\*\* \| — \| \*\*2\*\* \|/);
+  assert.match(table, /\| Round \| Issues \| PRs \| Open \| Merged \| Avg merge latency \| Test files changed \| Unknown PRs \|/);
+  assert.match(table, /\| 1 \| 2 \| 2 \| 1 \| 1 \| 60 min \| 1 \| 0 \|/);
+  assert.match(table, /\| \*\*Total\*\* \| \*\*2\*\* \| \*\*3\*\* \| \*\*1\*\* \| \*\*2\*\* \| — \| \*\*2\*\* \| \*\*0\*\* \|/);
+  assert.doesNotMatch(table, /Unknown PRs: #/);
+  assert.doesNotMatch(table, /gh source degraded/);
 });
 
 test("formatLatency and mergeLatencyMinutes handle edge cases", () => {
