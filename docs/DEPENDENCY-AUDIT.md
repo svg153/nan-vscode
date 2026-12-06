@@ -48,3 +48,17 @@ The 19 high entries recorded after #103 (37 total) were propagation of the `pico
 | 2026-11-17 | `npm` | `overrides.npm` raised from `^11.21.2` to `^12.2.1` (#103) because semantic-release 26 declares `@semantic-release/npm@^14.0.0-beta.2`, which requires npm CLI `^12.2.1`; `@semantic-release/npm` itself moved to `14.0.0-beta.2` | `npm ls npm --all` reports a single valid `npm@12.2.2`; the bundled `brace-expansion@5.0.12` and `undici@6.29.1` stay patched, the bundled `minimatch@10.2.5` residual is unchanged (deferred exception above) |
 
 Packages nested inside a released tarball (`inBundle: true` in `package-lock.json`, as all of npm's own dependencies are) cannot be redirected by an `overrides` entry for that package: the file ships inside the dependency's tarball. Bumping the bundling package is the only lever, so the override is applied to `npm` rather than to `brace-expansion` or `undici`. That lever is only available while the newer bundler ships a fixed copy: for `minimatch` it does not, because every published npm release still declares `^10.2.5`, so the residual is carried as a time-bounded exception instead.
+
+## Dependabot alert triage (2026-12-06, #450)
+
+Dependabot reported 24 open alerts on `main`: 1 critical, 18 high, 4 medium and 1 low, all in development tooling. Triage result:
+
+| Package | Severity | Alert(s) | Disposition |
+|---|---|---|---|
+| `cross-spawn@7.0.6` | Critical / high | #54 ([GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m)), #66 ([GHSA-m6qr-m48x-3xhh](https://github.com/advisories/GHSA-m6qr-m48x-3xhh)), #67 ([GHSA-w3gc-668g-rf8f](https://github.com/advisories/GHSA-w3gc-668g-rf8f)) | **Resolved.** Root-level `overrides["cross-spawn"] = "^7.1.1"`; every resolved copy moves to `7.1.2` (same major, no API change). The copy is a real lockfile node (`execa`, `foreground-child`), not bundled, so the override applies. |
+| `minimatch@11.0.9` | Low | #69 ([GHSA-3924-r96c-gp9w](https://github.com/advisories/GHSA-3924-r96c-gp9w)) | **Resolved.** The existing per-consumer overrides (`@vscode/vsce`, `glob`, `test-exclude`) move from `11.0.9` to `11.0.10`, the patched release. |
+| `tar@7.5.22` | High / medium | #43–#45, #47–#52, #56–#63 | **Deferred (bump diferido).** Every fix requires the `8.0.x` major; the copy is bundled inside the `npm@12.2.2` tarball (`inBundle: true`, `node_modules/npm/node_modules/tar`) and cannot be redirected by an override, and npm 12.2.2 still declares `tar ^7.5.x`. Release/CI tooling only, never shipped in the VSIX (`vsce package --no-dependencies`). Tracked with the runtime majors under Renovate #266/#284. Review with the existing 2026-12-02 exception cycle. |
+| `glob@13.0.6` | Medium | #42, #68 | **Deferred.** Fix requires the `14.0.6` major; bundled inside the `npm` tarball, not overrideable. The `c8`/`test-exclude` copy already runs on `glob@14.0.6` via overrides. |
+| `minimatch@10.2.5` | Medium | #55 | **Deferred.** Fix requires the `11.0.8` major; bundled inside the `npm` tarball (same residual as the 2026-11-17 exception above, advisory range now extended). |
+
+After the change, `npm audit` reports **0 critical** and the only high row is the bundled `tar` propagation; all remaining rows are moderate propagation from the bundled `minimatch`/`glob`/`tar` copies inside the `npm` tarball. `npm audit --omit=dev` remains at zero advisories.
