@@ -103,6 +103,35 @@ test("redactSensitive does not let secrets survive after a literal [REDACTED] ma
   assert.equal(redactSensitive("password=[REDACTED]"), "password=[REDACTED]");
 });
 
+test("redactSensitive marker-trail guard: newline, multi-token, brackets, colon form (#449 review)", () => {
+  // (a) The guard separator must not cross newlines: trailing prose on the
+  // next line survives untouched.
+  const multiline = "api_key=[REDACTED]\nThe remaining text mentions the key";
+  assert.equal(redactSensitive(multiline), multiline);
+  // (b) Multi-token secrets after the marker are fully collapsed.
+  assert.equal(
+    redactSensitive("password=[REDACTED] hunter2 more words"),
+    "password=[REDACTED]"
+  );
+  // (c) Secret fragments containing bracket characters are covered.
+  assert.equal(
+    redactSensitive("password=[REDACTED] pass[word]"),
+    "password=[REDACTED]"
+  );
+  // (d) Colon form for generic keywords (secret/token) is covered too.
+  assert.equal(redactSensitive("token: [REDACTED] hunter2"), "token=[REDACTED]");
+  assert.equal(redactSensitive("secret: [REDACTED] x"), "secret=[REDACTED]");
+  assert.equal(
+    redactSensitive('token: "[REDACTED] hunter2"'),
+    'token=[REDACTED]"'
+  );
+  // Chains of already-applied markers collapse to a single marker.
+  assert.equal(
+    redactSensitive("api_key=[REDACTED_TOKEN] [REDACTED_TOKEN]"),
+    "api_key=[REDACTED]"
+  );
+});
+
 test("redactSensitive leaves ordinary prose unchanged (#396)", () => {
   const input =
     "We discuss tokenization, secrets management, and API design without pasting credentials.";
