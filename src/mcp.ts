@@ -21,6 +21,36 @@ export interface McpTrustStore {
   update<T>(key: string, value: T): Thenable<void>;
 }
 
+/** Reads the persisted consented remote endpoints (always fresh, never cached). */
+const readTrustList = (trust?: McpTrustStore): string[] => {
+  const raw = trust?.get<string[]>(TRUSTED_SERVERS_KEY);
+  return Array.isArray(raw) ? raw.filter((entry): entry is string => typeof entry === "string") : [];
+};
+
+/** Lists the remote HTTP endpoints the user previously consented to (#380). */
+export const listTrustedHttpServers = (trust?: McpTrustStore): string[] => readTrustList(trust);
+
+/**
+ * Revokes persisted trust for remote MCP endpoints (#380). When `endpoints` is
+ * omitted, all persisted endpoints are revoked. Returns the revoked endpoints.
+ * The provider reads trust fresh on every resolve, so a revoked endpoint
+ * prompts for consent again on next use.
+ */
+export const revokeTrustedHttpServers = async (trust?: McpTrustStore, endpoints?: string[]): Promise<string[]> => {
+  const current = readTrustList(trust);
+  if (current.length === 0) {
+    return [];
+  }
+  const targets = endpoints === undefined ? new Set(current) : new Set(endpoints);
+  const revoked = current.filter((entry) => targets.has(entry));
+  if (revoked.length === 0) {
+    return [];
+  }
+  const remaining = current.filter((entry) => !targets.has(entry));
+  await trust?.update(TRUSTED_SERVERS_KEY, remaining);
+  return revoked;
+};
+
 export interface McpProviderDeps {
   /** Resolves `${secret:<name>}` references in env/headers at resolve time. */
   secrets?: McpSecretStore;
@@ -277,22 +307,16 @@ export function createMcpServerDefinitionProvider(
       emitter.fire();
     }
   });
-  let trustedCache: Set<string> | undefined;
 
-  const loadTrusted = (): Set<string> => {
-    if (trustedCache) {
-      return trustedCache;
-    }
-    const raw = deps.trust?.get<string[]>(TRUSTED_SERVERS_KEY);
-    trustedCache = new Set(Array.isArray(raw) ? raw.filter((entry): entry is string => typeof entry === "string") : []);
-    return trustedCache;
-  };
+  // Trust is read fresh from the store on every resolve (no cache) so the
+  // revoke command (#380) takes effect immediately: a revoked endpoint prompts
+  // again on the next resolve.
+  const loadTrusted = (): Set<string> => new Set(readTrustList(deps.trust));
 
   const persistTrust = async (endpoint: string): Promise<void> => {
     const trusted = loadTrusted();
     trusted.add(endpoint);
     const list = [...trusted].slice(-MAX_TRUSTED_SERVERS);
-    trustedCache = new Set(list);
     await deps.trust?.update(TRUSTED_SERVERS_KEY, list);
   };
 

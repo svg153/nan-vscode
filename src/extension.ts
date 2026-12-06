@@ -47,7 +47,7 @@ import {
 } from "./usagePresentation";
 import { UsageTracker } from "./usageTracker";
 import { FAILOVER_SETTING, FAILOVER_WARNING, failoverWarningPending } from "./failover";
-import { createMcpServerDefinitionProvider, MCP_PROVIDER_ID } from "./mcp";
+import { createMcpServerDefinitionProvider, listTrustedHttpServers, revokeTrustedHttpServers, MCP_PROVIDER_ID } from "./mcp";
 import {
   MANAGE_PROVIDER_ACTION,
   SHOW_DIAGNOSTICS_ACTION,
@@ -343,6 +343,31 @@ export function activate(context: vscode.ExtensionContext): {
       showDiagnostics(context, provider, reportOutputChannel()),
     ),
     vscode.commands.registerCommand("nanBuilders.copyDiagnostics", () => copyDiagnostics(context, provider)),
+    vscode.commands.registerCommand("nanBuilders.revokeMcpTrust", async () => {
+      const trusted = listTrustedHttpServers(context.globalState);
+      if (trusted.length === 0) {
+        void vscode.window.showInformationMessage("NaN Builders: no trusted MCP servers to revoke.");
+        return;
+      }
+      const items: (vscode.QuickPickItem & { endpoint: string })[] = [
+        ...trusted.map((endpoint) => ({ label: endpoint, endpoint })),
+        { label: "$(trash) Revoke all trusted servers", endpoint: "*" },
+      ];
+      const pick = await vscode.window.showQuickPick(items, {
+        placeHolder: "Select an MCP server endpoint to revoke its saved trust",
+      });
+      if (!pick) {
+        return;
+      }
+      const revoked = await revokeTrustedHttpServers(
+        context.globalState,
+        pick.endpoint === "*" ? undefined : [pick.endpoint],
+      );
+      diagnostic("mcp.trust.revoked", { count: revoked.length });
+      void vscode.window.showInformationMessage(
+        `Revoked trust for ${revoked.length} MCP server(s). They will prompt again on next use.`,
+      );
+    }),
     vscode.commands.registerCommand("nanBuilders.setReasoningEffort", () => setModelReasoningEffort(provider)),
     vscode.commands.registerCommand("nanBuilders.setCompletionModel", () => setCompletionModel(provider)),
     vscode.commands.registerCommand("nanBuilders.switchProfile", () =>
