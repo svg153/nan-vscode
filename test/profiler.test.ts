@@ -39,6 +39,18 @@ test("Profiler.getStats returns zeros when empty", () => {
   assert.equal(stats.totalPromptTokens, 0);
 });
 
+test("Profiler.getStats excludes entries without first token from average", () => {
+  const p = new Profiler();
+  p.record("model-a", 100, 200, 500, 10, 20);
+  p.record("model-a", 150, -1, 600, 15, 25);  // -1 means no text token
+  p.record("model-a", 200, 300, 700, 30, 40);
+
+  const stats = p.getStats();
+  assert.equal(stats.requestCount, 3);
+  // Average first token should only include entries with firstTokenMs >= 0
+  assert.equal(stats.avgFirstTokenMs, Math.round((200 + 300) / 2));
+});
+
 test("Profiler.clear resets entries", () => {
   const p = new Profiler();
   p.record("model-x", 100, 200, 500, 10, 20);

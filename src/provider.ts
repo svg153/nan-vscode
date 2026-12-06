@@ -358,7 +358,7 @@ export class NanChatModelProvider implements vscode.LanguageModelChatProvider, v
     let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
     let slot: SlotLease | undefined;
     let chunkCount = 0;
-    let firstTokenMs = 0;
+    let firstTokenMs = -1;
     try {
       const sent = await this.sendChatWithRetries(model, requestBody, apiKey, token, cancellation.signal);
       timeoutController = sent.timeoutController;
@@ -384,7 +384,7 @@ export class NanChatModelProvider implements vscode.LanguageModelChatProvider, v
             return;
           }
           if (event.type === "text") {
-            if (firstTokenMs === 0) {
+            if (firstTokenMs === -1) {
               firstTokenMs = Date.now() - startedAt;
             }
             progress.report(new vscode.LanguageModelTextPart(event.text));

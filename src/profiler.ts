@@ -77,6 +77,7 @@ export class Profiler {
     let totalCompletion = 0;
     let sumRequest = 0;
     let sumFirst = 0;
+        let firstCount = 0;
     let sumTotal = 0;
     let minRequest = Infinity;
     let maxRequest = 0;
@@ -86,12 +87,15 @@ export class Profiler {
       totalPrompt += e.promptTokens;
       totalCompletion += e.completionTokens;
       sumRequest += e.requestLatencyMs;
-      sumFirst += e.firstTokenMs;
       sumTotal += e.totalMs;
       minRequest = Math.min(minRequest, e.requestLatencyMs);
       maxRequest = Math.max(maxRequest, e.requestLatencyMs);
       minTotal = Math.min(minTotal, e.totalMs);
       maxTotal = Math.max(maxTotal, e.totalMs);
+          if (e.firstTokenMs >= 0) {
+            sumFirst += e.firstTokenMs;
+            firstCount += 1;
+          }
     }
     const n = this.entries.length;
     return {
@@ -99,7 +103,7 @@ export class Profiler {
       totalPromptTokens: totalPrompt,
       totalCompletionTokens: totalCompletion,
       avgRequestLatencyMs: Math.round(sumRequest / n),
-      avgFirstTokenMs: Math.round(sumFirst / n),
+          avgFirstTokenMs: firstCount > 0 ? Math.round(sumFirst / firstCount) : -1,
       avgTotalMs: Math.round(sumTotal / n),
       minRequestLatencyMs: minRequest,
       maxRequestLatencyMs: maxRequest,

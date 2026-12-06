@@ -296,6 +296,14 @@ export function activate(context: vscode.ExtensionContext): {
 
   // Recorded once so the vendor id in use is visible in diagnostics (#118).
   diagnostic("activate.provider.vendor", { vendor: PROVIDER_VENDOR });
+  let profilingChannel: vscode.OutputChannel | undefined;
+  const profilingOutputChannel = (): vscode.OutputChannel => {
+    if (!profilingChannel) {
+      profilingChannel = vscode.window.createOutputChannel("NaN Builders Profiling", "markdown");
+      context.subscriptions.push(profilingChannel);
+    }
+    return profilingChannel;
+  };
   // Opt-in failover (#144) only ever uses accounts the user owns and pays for:
   // NaN issues one personal, non-transferable key per member, so several keys
   // are not a pooled allowance. The reminder appears once, on first enable.
@@ -325,7 +333,7 @@ export function activate(context: vscode.ExtensionContext): {
     vscode.commands.registerCommand("nanBuilders.showDiagnostics", () =>
       showDiagnostics(context, provider, reportOutputChannel()),
     ),
-        vscode.commands.registerCommand("nanBuilders.showProfiling", () => showProfiling(profiler)),
+        vscode.commands.registerCommand("nanBuilders.showProfiling", () => showProfiling(profiler, profilingOutputChannel)),
     vscode.commands.registerCommand("nanBuilders.copyDiagnostics", () => copyDiagnostics(context, provider)),
     vscode.commands.registerCommand("nanBuilders.setReasoningEffort", () => setModelReasoningEffort(provider)),
     vscode.commands.registerCommand("nanBuilders.setCompletionModel", () => setCompletionModel(provider)),
@@ -1535,7 +1543,7 @@ async function copyDiagnostics(
   vscode.window.showInformationMessage(DIAGNOSTICS_COPIED_MESSAGE);
 }
 
-  function showProfiling(profiler: Profiler): void {
+  function showProfiling(profiler: Profiler, getChannel: () => vscode.OutputChannel): void {
     const entries = profiler.getEntries();
     if (entries.length === 0) {
       vscode.window.showInformationMessage("NaN Builders Profiling: no requests recorded yet.");
@@ -1550,7 +1558,7 @@ async function copyDiagnostics(
       "",
       "## Aggregate",
       `- Avg request latency: ${stats.avgRequestLatencyMs} ms`,
-      `- Avg first token: ${stats.avgFirstTokenMs} ms`,
+      `- Avg first token: ${stats.avgFirstTokenMs >= 0 ? `${stats.avgFirstTokenMs} ms` : "N/A"}`,
       `- Avg total: ${stats.avgTotalMs} ms`,
       `- Min request latency: ${stats.minRequestLatencyMs} ms`,
       `- Max request latency: ${stats.maxRequestLatencyMs} ms`,
@@ -1566,11 +1574,13 @@ async function copyDiagnostics(
     }
     lines.push("", "## Recent entries (most recent first)");
     for (const e of entries.slice(0, 10)) {
+      const firstToken = e.firstTokenMs >= 0 ? `${e.firstTokenMs} ms` : "no text token";
       lines.push(
-        `- ${new Date(e.timestamp).toLocaleTimeString()} | ${e.modelId} | request ${e.requestLatencyMs} ms | first token ${e.firstTokenMs} ms | total ${e.totalMs} ms | tokens ${e.promptTokens}+${e.completionTokens}`,
+        `- ${new Date(e.timestamp).toLocaleTimeString()} | ${e.modelId} | request ${e.requestLatencyMs} ms | first token ${firstToken} | total ${e.totalMs} ms | tokens ${e.promptTokens}+${e.completionTokens}`,
       );
     }
-    const channel = vscode.window.createOutputChannel("NaN Builders Profiling", "markdown");
+    const channel = getChannel();
+    channel.clear();
     channel.appendLine(lines.join("\n"));
     channel.show();
   }
