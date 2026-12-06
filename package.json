@@ -45,7 +45,9 @@
     "onCommand:nanBuilders.showDiagnostics",
     "onCommand:nanBuilders.copyDiagnostics",
     "onCommand:nanBuilders.setCompletionModel",
-    "onCommand:nanBuilders.switchProfile"
+    "onCommand:nanBuilders.switchProfile",
+    "onCommand:nanBuilders.toggleCompletion",
+    "onCommand:nanBuilders.showStatus"
   ],
   "main": "./out/src/extension.js",
   "contributes": {
@@ -125,6 +127,33 @@
         "command": "nanBuilders.copyDiagnostics",
         "category": "NaN Builders",
         "title": "Copy Diagnostics Report"
+      },
+      {
+        "command": "nanBuilders.toggleCompletion",
+        "category": "NaN Builders",
+        "title": "Toggle Inline Completions"
+      },
+      {
+        "command": "nanBuilders.showStatus",
+        "category": "NaN Builders",
+        "title": "Show Provider Status"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "nanBuilders.toggleCompletion",
+        "key": "ctrl+alt+i",
+        "when": "editorTextFocus"
+      },
+      {
+        "command": "nanBuilders.showStatus",
+        "key": "ctrl+alt+s",
+        "when": "true"
+      },
+      {
+        "command": "nanBuilders.showDiagnostics",
+        "key": "ctrl+alt+d",
+        "when": "true"
       }
     ],
     "configuration": {
