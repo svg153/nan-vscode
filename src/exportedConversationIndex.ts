@@ -19,6 +19,43 @@ import { EXPORTED_CONVERSATION_TEXT_LIMIT, type ExportedConversationFile } from 
  */
 export const EXPORTED_CONVERSATION_READ_CAP_BYTES = 64 * 1024;
 
+/**
+ * Documented clamp for `nanBuilders.exportSearchFileCapKb` (issue #451). The
+ * setting description promises that values outside this inclusive range fall
+ * back to the 64 KB default; the runtime must enforce it, not just document it.
+ */
+export const EXPORTED_CONVERSATION_READ_CAP_MIN_KB = 1;
+export const EXPORTED_CONVERSATION_READ_CAP_MAX_KB = 10240;
+export const EXPORTED_CONVERSATION_READ_CAP_DEFAULT_KB = 64;
+
+/** Result of resolving the configured per-file read cap. */
+export interface ExportSearchCapResolution {
+  /** Byte cap applied to every per-file read. */
+  capBytes: number;
+  /** True when the configured value was outside the clamp and fell back to the default. */
+  clamped: boolean;
+  /** The raw configured value (KiB) that was passed in, for logging. */
+  configuredKb: number;
+}
+
+/**
+ * Resolves `nanBuilders.exportSearchFileCapKb` (KiB) to a byte cap, applying
+ * the documented clamp (issue #451). Any value outside 1-10240 — including 0,
+ * negatives, NaN, and Infinity — falls back to the 64 KB default. Values
+ * inside the range are rounded to whole KiB and converted to bytes. Returns
+ * {@link ExportSearchCapResolution.clamped} so callers can log the adjustment.
+ */
+export function resolveExportSearchCapBytes(capKb: number): ExportSearchCapResolution {
+  const withinRange =
+    Number.isFinite(capKb) &&
+    capKb >= EXPORTED_CONVERSATION_READ_CAP_MIN_KB &&
+    capKb <= EXPORTED_CONVERSATION_READ_CAP_MAX_KB;
+  if (!withinRange) {
+    return { capBytes: EXPORTED_CONVERSATION_READ_CAP_BYTES, clamped: true, configuredKb: capKb };
+  }
+  return { capBytes: Math.round(capKb) * 1024, clamped: false, configuredKb: capKb };
+}
+
 /** Thrown when the search is cancelled; callers treat it as a clean abort. */
 export class ExportSearchCancelledError extends Error {
   constructor() {

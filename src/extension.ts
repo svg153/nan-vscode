@@ -12,10 +12,12 @@ import {
   type ExportedConversationPickItem,
 } from "./exportedConversationSearch";
 import {
-  EXPORTED_CONVERSATION_READ_CAP_BYTES,
+  EXPORTED_CONVERSATION_READ_CAP_MAX_KB,
+  EXPORTED_CONVERSATION_READ_CAP_MIN_KB,
   indexExportedConversations,
   isExportSearchCancelled,
   readFileBounded,
+  resolveExportSearchCapBytes,
 } from "./exportedConversationIndex";
 import { buildProfilePickItems, profileFromPick } from "./profilePicker";
 import { NanChatModelProvider, ModelDiscoveryError } from "./provider";
@@ -1753,8 +1755,16 @@ async function findExportedConversationFiles(
  */
 async function searchExportedConversations(): Promise<void> {
   const capKb = vscode.workspace.getConfiguration("nanBuilders").get<number>("exportSearchFileCapKb", 64);
-  const capBytes =
-    Number.isFinite(capKb) && capKb > 0 ? Math.round(capKb) * 1024 : EXPORTED_CONVERSATION_READ_CAP_BYTES;
+  const { capBytes, clamped, configuredKb } = resolveExportSearchCapBytes(capKb);
+  if (clamped) {
+    // Issue #451: the setting documents a 1-10240 clamp; log when an
+    // out-of-range value is silently replaced by the default.
+    void vscode.window.showWarningMessage(
+      `NaN Builders: nanBuilders.exportSearchFileCapKb is ${configuredKb}, outside the supported ` +
+        `${EXPORTED_CONVERSATION_READ_CAP_MIN_KB}-${EXPORTED_CONVERSATION_READ_CAP_MAX_KB} range; ` +
+        "using the 64 KB default.",
+    );
+  }
   let entries: { file: ExportedConversationFile; uri: vscode.Uri }[];
   try {
     entries = await vscode.window.withProgress(
