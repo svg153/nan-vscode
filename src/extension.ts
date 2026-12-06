@@ -35,6 +35,7 @@ import {
 import { getKnownModel, resolveReasoningEffort, toDisplayMetadata, type ModelMetadata } from "./modelCatalog";
 import { AccountUsageService, accountModelRows, windowCredits } from "./accountUsage";
 import { compactTokens } from "./quotaCatalog";
+import { extractTemplateVariables, normalizePromptTemplates, renderPromptTemplate } from "./promptTemplates";
 import { API_REQUESTS_CUTOFF_DATE, CACHED_TOKENS_CUTOFF_DATE, CREDITS_CUTOFF_DATE, type UsageCredits } from "./usageApi";
 import {
   describePackExpiry,
@@ -328,6 +329,7 @@ export function activate(context: vscode.ExtensionContext): {
     vscode.commands.registerCommand("nanBuilders.switchProfile", () =>
       switchActiveProfile(provider, () => refreshAccountUsage({ force: true })),
     ),
+    vscode.commands.registerCommand("nanBuilders.insertPromptTemplate", () => insertPromptTemplate()),
     vscode.commands.registerCommand("nanBuilders.showUsage", () => {
       const picker = vscode.window.createQuickPick<vscode.QuickPickItem>();
       picker.title = "NaN Builders usage";
@@ -620,6 +622,69 @@ async function setCompletionModel(provider: NanChatModelProvider): Promise<void>
 /** Configured inline completion model, or "" when the feature is off. */
 function currentCompletionModel(): string {
   return vscode.workspace.getConfiguration("nanBuilders").get<string>("completionModel", "").trim();
+}
+
+/**
+ * "NaN Builders: Insert Prompt Template" — quick-picks a configured template,
+ * prompts for each `${variable}` value, and prefills the chat input with the
+ * rendered text without sending it.
+ */
+async function insertPromptTemplate(): Promise<void> {
+  const templates = normalizePromptTemplates(
+    vscode.workspace.getConfiguration("nanBuilders").get<unknown>("promptTemplates", []),
+  );
+  if (templates.length === 0) {
+    const choice = await vscode.window.showWarningMessage(
+      "No prompt templates are configured. Add entries to nanBuilders.promptTemplates (id, label, template) to use this command.",
+      "Open Settings",
+    );
+    if (choice === "Open Settings") {
+      await vscode.commands.executeCommand("workbench.action.openSettings", "nanBuilders.promptTemplates");
+    }
+    return;
+  }
+  const pick = await vscode.window.showQuickPick(
+    templates.map((template) => ({
+      template,
+      label: template.label,
+      description: template.label === template.id ? undefined : template.id,
+      detail: firstTemplateLine(template.template),
+    })),
+    {
+      title: "NaN Builders: Insert Prompt Template",
+      placeHolder: "Choose a template to insert into the chat input",
+      matchOnDescription: true,
+      matchOnDetail: true,
+    },
+  );
+  if (!pick) {
+    return;
+  }
+  const values: Record<string, string> = {};
+  for (const variable of extractTemplateVariables(pick.template.template)) {
+    // Sequential by design: each placeholder is its own interactive prompt.
+    // oxlint-disable-next-line eslint/no-await-in-loop
+    const entered = await vscode.window.showInputBox({
+      title: `NaN Builders: ${pick.template.label}`,
+      prompt: `Value for \${${variable}}`,
+      placeHolder: variable,
+      ignoreFocusOut: true,
+    });
+    if (entered === undefined) {
+      return; // Cancelled: insert nothing.
+    }
+    values[variable] = entered;
+  }
+  const rendered = renderPromptTemplate(pick.template.template, values);
+  // workbench.action.chat.open with isPartialQuery prefills the chat input
+  // with the rendered text and leaves sending to the user.
+  await vscode.commands.executeCommand("workbench.action.chat.open", { query: rendered, isPartialQuery: true });
+}
+
+/** First non-blank line of a template, trimmed to a one-line quick-pick detail. */
+function firstTemplateLine(template: string): string {
+  const line = template.split("\n").find((entry) => entry.trim().length > 0)?.trim() ?? "";
+  return line.length > 80 ? `${line.slice(0, 77)}...` : line;
 }
 
 /**

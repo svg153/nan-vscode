@@ -45,7 +45,8 @@
     "onCommand:nanBuilders.showDiagnostics",
     "onCommand:nanBuilders.copyDiagnostics",
     "onCommand:nanBuilders.setCompletionModel",
-    "onCommand:nanBuilders.switchProfile"
+    "onCommand:nanBuilders.switchProfile",
+    "onCommand:nanBuilders.insertPromptTemplate"
   ],
   "main": "./out/src/extension.js",
   "contributes": {
@@ -125,6 +126,11 @@
         "command": "nanBuilders.copyDiagnostics",
         "category": "NaN Builders",
         "title": "Copy Diagnostics Report"
+      },
+      {
+        "command": "nanBuilders.insertPromptTemplate",
+        "category": "NaN Builders",
+        "title": "Insert Prompt Template"
       }
     ],
     "configuration": {
@@ -273,6 +279,29 @@
                   "default": false,
                   "scope": "machine",
                   "markdownDescription": "Opt-in failover for chat requests. When a profile's key is rate limited (`rate_limit_exceeded`), the request is retried **once** with the next configured profile that has its own key, and the throttled key cools down for the gateway's `Retry-After` (60 s when absent, capped at 300 s). Off by default: routing stays fixed. Use it only with accounts you own and pay for — NaN issues one personal, non-transferable key per member, and several keys do not pool into a larger allowance. Billing failures (`insufficient_quota`) and authentication failures never fail over."
+                                  },
+                                  "nanBuilders.promptTemplates": {
+                                    "type": "array",
+                                    "default": [],
+                                    "items": {
+                                      "type": "object",
+                                      "required": ["id", "template"],
+                                      "properties": {
+                                        "id": {
+                                          "type": "string",
+                                          "description": "Unique identifier for the template."
+                                        },
+                                        "label": {
+                                          "type": "string",
+                                          "description": "Display label in the quick pick; defaults to the id."
+                                        },
+                                        "template": {
+                                          "type": "string",
+                                          "description": "Prompt text. `${variable}` placeholders are prompted for at insert time."
+                                        }
+                                      }
+                                    },
+                                    "markdownDescription": "Prompt templates offered by `NaN Builders: Insert Prompt Template`. Each entry needs an `id` and a `template`; an optional `label` names it in the quick pick. `${variable}` placeholders in the template are prompted for when the template is inserted into the chat input."
                 }
       }
     }
