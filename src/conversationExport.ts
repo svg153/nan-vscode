@@ -71,6 +71,26 @@ export function redactSensitive(text: string): string {
   //    "Latency token: 500ms" or "The secret: ..." is not mangled.
   const strictSecretKeys = "password|passwd|pwd|client_secret|api_?key|access_key|secret_key|private_key|access_token|auth_token";
   const markerSkip = "(?!['\"]?\\[REDACTED)";
+  // Marker-trail guard (#449): markerSkip keeps bare `[REDACTED]` values
+  // stable, but it also let a secret that follows a literal marker survive
+  // (e.g. `password=[REDACTED] hunter2`). Collapse a secret-key value that
+  // starts with a redaction marker and continues with extra content — glued
+  // or space-separated — into a single marker. A trailing `[` is excluded so
+  // chains of already-applied markers stay untouched.
+  const markerValue =
+    "\\[REDACTED(?:_[A-Z_]+)?\\](?:[^\\s\"',}\\]\\[]+|\\s+[^\\s\"',}\\]\\[]+)";
+  redacted = redacted.replace(
+    new RegExp(`\\b(${strictSecretKeys}|secret|token)\\s*['"]\\s*[:=]\\s*['"]?${markerValue}`, "gi"),
+    "$1=[REDACTED]"
+  );
+  redacted = redacted.replace(
+    new RegExp(`\\b(${strictSecretKeys})\\s*[:=]\\s*['"]?${markerValue}`, "gi"),
+    "$1=[REDACTED]"
+  );
+  redacted = redacted.replace(
+    new RegExp(`\\b(secret|token)\\s*=\\s*['"]?${markerValue}`, "gi"),
+    "$1=[REDACTED]"
+  );
   // Full quoted-value rules (#430), applied before the partial rules below:
   // match the ENTIRE quoted string (spaces, commas, punctuation included) so
   // `"password": "hunter2 with space"` is not redacted only up to the first

@@ -85,6 +85,24 @@ test("redactSensitive keeps single-word and already-redacted values stable (#430
   assert.equal(redactSensitive('password=[REDACTED]'), "password=[REDACTED]");
 });
 
+test("redactSensitive does not let secrets survive after a literal [REDACTED] marker (#449)", () => {
+  // Acceptance criterion: a secret following a marker is redacted in exports.
+  const exported = redactSensitive("token=[REDACTED] sk-FAKE1234567890abcdef");
+  assert.ok(!exported.includes("sk-FAKE1234567890abcdef"));
+  // Glued value: the marker must not shield the rest of the value.
+  assert.equal(redactSensitive("token=[REDACTED]hunter2"), "token=[REDACTED]");
+  // Space-separated secret after the marker (markerSkip used to leak it).
+  assert.equal(redactSensitive("password=[REDACTED] hunter2"), "password=[REDACTED]");
+  assert.equal(redactSensitive("api_key=[REDACTED] abcdef123456"), "api_key=[REDACTED]");
+  // JSON-quoted shape.
+  assert.equal(
+    redactSensitive('{"password": "[REDACTED] hunter2"}'),
+    '{"password=[REDACTED]"}'
+  );
+  // Bare markers stay stable (no double-marking).
+  assert.equal(redactSensitive("password=[REDACTED]"), "password=[REDACTED]");
+});
+
 test("redactSensitive leaves ordinary prose unchanged (#396)", () => {
   const input =
     "We discuss tokenization, secrets management, and API design without pasting credentials.";
