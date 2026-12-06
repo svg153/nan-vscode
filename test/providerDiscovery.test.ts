@@ -43,6 +43,8 @@ const moduleRequire = createRequire(__filename);
 const moduleLoader = moduleRequire("node:module") as ModuleLoader;
 const originalLoad = moduleLoader._load;
 const settings = new Map<string, unknown>();
+/** Progress values reported through the stub's window.withProgress reporter. */
+const withProgressReports: { message?: string; increment?: number }[] = [];
 const vscodeStub = {
   CancellationTokenSource: class {
     token = new TestCancellationToken();
@@ -57,7 +59,27 @@ const vscodeStub = {
   LanguageModelTextPart: FakeLanguageModelTextPart,
   LanguageModelToolCallPart: FakeLanguageModelToolCallPart,
   version: "test",
-  window: { showInputBox: async () => undefined },
+  ProgressLocation: { SourceControl: 1, Window: 10, Notification: 15 },
+  window: {
+    showInputBox: async () => undefined,
+    withProgress: async <T>(
+      _options: { location?: number; title?: string; cancellable?: boolean },
+      task: (
+        progress: vscode.Progress<{ message?: string; increment?: number }>,
+        token: vscode.CancellationToken,
+      ) => PromiseLike<T>,
+    ): Promise<T> => {
+      const token = new TestCancellationToken();
+      return task(
+        {
+          report: (value: { message?: string; increment?: number }) => {
+            withProgressReports.push(value);
+          },
+        },
+        token,
+      );
+    },
+  },
   workspace: {
     getConfiguration: () => ({
       get: (key: string, defaultValue: unknown) => settings.get(key) ?? defaultValue,
@@ -1417,4 +1439,29 @@ test("retries on the same key before the opt-in failover hops to another profile
     provider.dispose();
     globalThis.fetch = originalFetch;
   }
+});
+
+test("the harness vscode stub runs window.withProgress callbacks with a reporting progress", async () => {
+  withProgressReports.length = 0;
+  const result = await vscodeStub.window.withProgress(
+    { location: vscodeStub.ProgressLocation.Notification, title: "searching exports", cancellable: true },
+    async (progress, token) => {
+      progress.report({ message: "scanning", increment: 10 });
+      assert.equal(token.isCancellationRequested, false);
+      return 42;
+    },
+  );
+  assert.equal(result, 42);
+  assert.deepEqual(withProgressReports, [{ message: "scanning", increment: 10 }]);
+});
+
+test("the harness vscode stub propagates errors thrown inside window.withProgress", async () => {
+  withProgressReports.length = 0;
+  await assert.rejects(
+    async () =>
+      await vscodeStub.window.withProgress({ title: "boom", cancellable: false }, async () => {
+        throw new Error("export search failed");
+      }),
+    /export search failed/,
+  );
 });
