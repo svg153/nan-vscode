@@ -125,6 +125,11 @@
         "command": "nanBuilders.copyDiagnostics",
         "category": "NaN Builders",
         "title": "Copy Diagnostics Report"
+      },
+      {
+        "command": "nanBuilders.exportDiagnosticsBundle",
+        "category": "NaN Builders",
+        "title": "Export Sanitized Diagnostics Bundle"
       }
     ],
     "configuration": {
