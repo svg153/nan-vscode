@@ -54,20 +54,28 @@ export function formatModelStatusBar(input: ModelStatusInput): string {
 /**
  * Status bar item showing the active model and the context tokens consumed by
  * its latest request (#472). Distinct from the credits item in UsageTracker:
- * this one tracks model + context budget, not billing. Hidden until the first
- * request reveals the active model, then refreshed in place — never recreated,
- * so model switches need no window restart.
+ * this one tracks model + context budget, not billing. Seeded at activation
+ * with the configured completion model (#488), then refreshed in place after
+ * each request or settings change — never recreated, so model switches need no
+ * window restart. Without an initial model it stays hidden until a request
+ * reveals the active one.
  */
 export class ModelStatusBar implements vscode.Disposable {
   private readonly item: vscode.StatusBarItem;
   private model: string | undefined;
   private usedTokens: number | undefined;
 
-  constructor() {
+  /** `initialModel` seeds the bar at activation and may be empty. */
+  constructor(initialModel?: string) {
     // Right alignment, priority 49: immediately left of the credits item (50).
     this.item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 49);
     this.item.command = "nanBuilders.showUsage";
-    this.item.hide();
+    this.model = initialModel?.trim() || undefined;
+    if (this.model) {
+      this.render();
+    } else {
+      this.item.hide();
+    }
   }
 
   /** Reflect the model and usage of the most recent request; empty id hides the bar. */
