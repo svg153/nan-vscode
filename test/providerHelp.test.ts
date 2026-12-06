@@ -24,6 +24,7 @@ class FakeLanguageModelTextPart {
 const moduleRequire = createRequire(__filename);
 const moduleLoader = moduleRequire("node:module") as ModuleLoader;
 const originalLoad = moduleLoader._load;
+const originalFetch = globalThis.fetch;
 const settings = new Map<string, unknown>();
 const vscodeStub = {
   CancellationTokenSource: class {
@@ -145,6 +146,10 @@ function sseResponse(): Response {
 const noFetch: typeof fetch = async () => {
   throw new Error("fetch must not be called for local pseudo-commands");
 };
+
+test.afterEach(() => {
+  globalThis.fetch = originalFetch;
+});
 
 function chatResponse(
   provider: InstanceType<typeof NanChatModelProvider>,
