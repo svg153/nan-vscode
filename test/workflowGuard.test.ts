@@ -47,6 +47,57 @@ test("workflow guard rejects tag and branch action references", () => {
   assert.match(problems[0], /actions\/checkout@v4" is not pinned to a full 40-char commit SHA/);
 });
 
+test("workflow guard finds flow-style, spaced and quoted uses (#499)", () => {
+  const problems = guard.verifyWorkflowText(
+    "ci.yml",
+    [
+      "permissions: {}",
+      "jobs:",
+      "  reuse:",
+      "    uses: actions/checkout@v4",
+      "  flow:",
+      "    steps: [{uses: actions/setup-node@v7}]",
+      "  spaced:",
+      "    steps:",
+      "      - uses : actions/cache@v4",
+      "      - uses: 'actions/upload-artifact@v7'",
+      "",
+    ].join("\n"),
+  );
+
+  assert.equal(problems.length, 4);
+  for (const expected of [
+    "actions/checkout@v4",
+    "actions/setup-node@v7",
+    "actions/cache@v4",
+    "actions/upload-artifact@v7",
+  ]) {
+    assert.ok(
+      problems.some((problem) => problem.includes(`uses "${expected}" is not pinned`)),
+      `missing problem for ${expected}: ${problems.join("; ")}`,
+    );
+  }
+});
+
+test("workflow guard ignores commented uses and accepts local, docker and pinned refs", () => {
+  const problems = guard.verifyWorkflowText(
+    "ci.yml",
+    [
+      "permissions: {}",
+      "jobs:",
+      "  test:",
+      "    steps:",
+      "      # - uses: actions/checkout@v4",
+      "      - uses: ./.github/actions/local",
+      "      - uses: docker://alpine:3.20",
+      `      - uses: ${PINNED_ACTION}`,
+      "",
+    ].join("\n"),
+  );
+
+  assert.deepEqual(problems, []);
+});
+
 test("workflow guard rejects a workflow without a top-level permissions block", () => {
   const problems = guard.verifyWorkflowText(
     "release.yml",

@@ -13,6 +13,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const SHA_PINNED = /@[0-9a-f]{40}$/;
+/** `uses` in block, flow and reusable-workflow positions, quoted or not. */
+const USES_REF = /(?:^|[\s{,[-])uses\s*:\s*(?:"([^"]+)"|'([^']+)'|([^,\s}\]#]+))/g;
 const LOCAL_ACTION = /^\.\//;
 const DOCKER_ACTION = /^docker:\/\//;
 const SECURITY_WORKFLOW = /(?:security|scorecard|dependency-review|codeql)/i;
@@ -36,11 +38,19 @@ function verifyWorkflowText(name, text) {
     const line = lines[index];
     const lineNo = index + 1;
 
-    const uses = /^\s*(?:-\s+)?uses:\s*([^\s#]+)/.exec(line);
-    if (uses) {
-      const ref = uses[1];
-      if (!LOCAL_ACTION.test(ref) && !DOCKER_ACTION.test(ref) && !SHA_PINNED.test(ref)) {
-        problems.push(`${name}:${lineNo}: uses "${ref}" is not pinned to a full 40-char commit SHA`);
+    // Any spelling of the key: block sequence (`- uses:`), flow mapping
+    // (`{uses: ...}`), reusable-workflow job (`jobs.<id>.uses`) and even
+    // `uses :` (YAML allows a space before the colon) is matched here. Comment
+    // lines are skipped; quoting is unwrapped before the SHA check.
+    if (!line.trimStart().startsWith("#")) {
+      for (const match of line.matchAll(USES_REF)) {
+        const ref = match[1] ?? match[2] ?? match[3];
+        if (ref === undefined) {
+          continue;
+        }
+        if (!LOCAL_ACTION.test(ref) && !DOCKER_ACTION.test(ref) && !SHA_PINNED.test(ref)) {
+          problems.push(`${name}:${lineNo}: uses "${ref}" is not pinned to a full 40-char commit SHA`);
+        }
       }
     }
 
