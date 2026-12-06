@@ -43,8 +43,13 @@ let revocationCounter = 0;
  * Revokes persisted trust for remote MCP endpoints (#380). When `endpoints` is
  * omitted, all persisted endpoints are revoked. Returns the revoked endpoints.
  * The provider reads trust fresh on every resolve, so a revoked endpoint
- * prompts for consent again on next use. Revocation is authoritative even
- * against an in-flight consent prompt (#400).
+ * prompts for consent again on next use. The revocation sequence stamped here
+ * lets an in-flight consent grant detect this revoke while its prompt is open
+ * and skip re-persisting the endpoint (#400). This is best-effort, not
+ * authoritative: a revoke landing in the sub-millisecond window between the
+ * grant's sequence re-check and its trust-store write can be missed, leaving
+ * the endpoint persisted. Worst-case impact is a re-prompt cycle — the user
+ * revokes again and the next resolve prompts for consent again.
  */
 export const revokeTrustedHttpServers = async (trust?: McpTrustStore, endpoints?: string[]): Promise<string[]> => {
   const current = readTrustList(trust);
