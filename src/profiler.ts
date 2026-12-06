@@ -15,8 +15,118 @@ export interface ProfileEntry {
 
 const MAX_ENTRIES = 20;
 
+/** `globalState` key holding the persisted profiler window. */
+export const PROFILER_STORAGE_KEY = "nanBuilders.profilerEntries";
+
+/** Structural subset of `vscode.Memento` used to persist the profiler window. */
+export interface ProfilerMemento {
+  get<T>(key: string): T | undefined;
+  update(key: string, value: unknown): Thenable<void>;
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+/**
+ * Validates a persisted entry. Entries carry only timings, token counts and
+ * the model id — never prompt/response content — so persisting them is safe.
+ */
+function isValidEntry(value: unknown): value is ProfileEntry {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const entry = value as Record<string, unknown>;
+  return (
+    typeof entry.modelId === "string" &&
+    entry.modelId.length > 0 &&
+    isFiniteNumber(entry.requestLatencyMs) &&
+    isFiniteNumber(entry.firstTokenMs) &&
+    isFiniteNumber(entry.totalMs) &&
+    isFiniteNumber(entry.promptTokens) &&
+    isFiniteNumber(entry.completionTokens) &&
+    isFiniteNumber(entry.timestamp)
+  );
+}
+
+/** Parse a persisted value into a bounded list of valid entries. */
+export function parseProfileEntries(raw: unknown): ProfileEntry[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  return raw
+    .filter(isValidEntry)
+    .slice(0, MAX_ENTRIES)
+    // Project onto known fields only: never carry unknown (potentially
+    // content-bearing) properties from storage back into the window.
+    .map((entry) => ({
+      modelId: entry.modelId,
+      requestLatencyMs: entry.requestLatencyMs,
+      firstTokenMs: entry.firstTokenMs,
+      totalMs: entry.totalMs,
+      promptTokens: entry.promptTokens,
+      completionTokens: entry.completionTokens,
+      timestamp: entry.timestamp,
+    }));
+}
+
+/** One latency phase across the window: min / avg / p95 (nearest-rank). */
+export interface PhaseTrend {
+  readonly phase: "request" | "firstToken" | "total";
+  readonly count: number;
+  readonly min: number;
+  readonly avg: number;
+  readonly p95: number;
+}
+
+function trendFor(samples: readonly number[]): { count: number; min: number; avg: number; p95: number } | undefined {
+  if (samples.length === 0) {
+    return undefined;
+  }
+  // oxlint-disable-next-line unicorn/no-array-sort -- sorting a private copy, never shared
+  const sorted = [...samples].sort((a: number, b: number) => a - b);
+  const sum = sorted.reduce((acc, value) => acc + value, 0);
+  const p95Index = Math.max(0, Math.ceil(0.95 * sorted.length) - 1);
+  return {
+    count: sorted.length,
+    min: sorted[0],
+    avg: Math.round(sum / sorted.length),
+    p95: sorted[p95Index],
+  };
+}
+
+/** Compute min/avg/p95 trends per phase for the given entries. */
+export function computeTrends(entries: readonly ProfileEntry[]): PhaseTrend[] {
+  const request = trendFor(entries.map((e) => e.requestLatencyMs));
+  // firstTokenMs < 0 marks "no text token"; exclude from the trend math.
+  const firstToken = trendFor(entries.filter((e) => e.firstTokenMs >= 0).map((e) => e.firstTokenMs));
+  const total = trendFor(entries.map((e) => e.totalMs));
+  const trends: PhaseTrend[] = [];
+  if (request) {
+    trends.push({ phase: "request", ...request });
+  }
+  if (firstToken) {
+    trends.push({ phase: "firstToken", ...firstToken });
+  }
+  if (total) {
+    trends.push({ phase: "total", ...total });
+  }
+  return trends;
+}
+
 export class Profiler {
-  private entries: ProfileEntry[] = [];
+  private entries: ProfileEntry[];
+
+  constructor(private readonly storage?: ProfilerMemento) {
+    this.entries = storage ? parseProfileEntries(storage.get<unknown>(PROFILER_STORAGE_KEY)) : [];
+  }
+
+  private persist(): void {
+    if (!this.storage) {
+      return;
+    }
+    void this.storage.update(PROFILER_STORAGE_KEY, this.entries);
+  }
 
   /** Record a completed request. Call this after the stream finishes. */
   record(
@@ -39,6 +149,7 @@ export class Profiler {
     if (this.entries.length > MAX_ENTRIES) {
       this.entries.length = MAX_ENTRIES;
     }
+    this.persist();
   }
 
   /** Get all recorded entries, most recent first. */
@@ -115,6 +226,7 @@ export class Profiler {
   /** Clear all recorded entries. */
   clear(): void {
     this.entries = [];
+    this.persist();
   }
 }
 

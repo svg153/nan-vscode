@@ -46,7 +46,7 @@ import {
   type UsageLink,
 } from "./usagePresentation";
 import { UsageTracker } from "./usageTracker";
-import { Profiler, getModelStats } from "./profiler";
+import { Profiler, getModelStats, computeTrends } from "./profiler";
 import { FAILOVER_SETTING, FAILOVER_WARNING, failoverWarningPending } from "./failover";
 import {
   MANAGE_PROVIDER_ACTION,
@@ -196,7 +196,7 @@ export function activate(context: vscode.ExtensionContext): {
         .get<number>("maxParallelRequests", DEFAULT_MAX_PARALLEL_REQUESTS),
     ),
   );
-  const profiler = new Profiler();
+  const profiler = new Profiler(context.globalState);
   diagnostic("activate.profiler.created");
   const provider = new NanChatModelProvider(context, usage, profiler, endpointGuard, slotQueues);
   let inlineStartupGate: (() => Promise<void>) | undefined;
@@ -1567,8 +1567,22 @@ async function copyDiagnostics(
       `- Total prompt tokens: ${stats.totalPromptTokens.toLocaleString()}`,
       `- Total completion tokens: ${stats.totalCompletionTokens.toLocaleString()}`,
       "",
-      "## Per model",
+      "## Trends (min / avg / p95)",
     ];
+    const phaseLabels: Record<string, string> = {
+      request: "Request latency",
+      firstToken: "First token",
+      total: "Total",
+    };
+    for (const trend of computeTrends(entries)) {
+      lines.push(
+        `- ${phaseLabels[trend.phase] ?? trend.phase}: min ${trend.min} ms · avg ${trend.avg} ms · p95 ${trend.p95} ms (${trend.count} samples)`,
+      );
+    }
+    lines.push(
+      "",
+      "## Per model",
+    );
     for (const [modelId, ms] of modelStats) {
       lines.push(`- ${modelId}: ${ms.count} request(s), avg ${ms.avgLatency} ms, prompt ${ms.totalPrompt.toLocaleString()} + completion ${ms.totalCompletion.toLocaleString()} tokens`);
     }
