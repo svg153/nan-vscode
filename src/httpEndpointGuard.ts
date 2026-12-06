@@ -103,6 +103,10 @@ function classifyRemoteEndpoint(baseUrl: string, protocols: readonly string[]): 
   }
 
   const pathname = url.pathname.replace(/\/+$/, "");
+  // Decision (#377): the trust key intentionally excludes the query string, so
+  // `https://host/mcp?a=1` and `https://host/mcp?a=2` share trust. This matches
+  // the pre-existing guard behavior; changing it would invalidate consent for
+  // users mid-rollout without a security requirement demanding it.
   return `${url.origin}${pathname}`;
 }
 
