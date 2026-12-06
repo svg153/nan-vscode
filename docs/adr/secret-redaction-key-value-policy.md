@@ -17,16 +17,20 @@ export that users may paste or share. It already handles:
 - secret-adjacent `key=value` / `key: value` pairs where the key is on a strict
   whitelist (`password`, `client_secret`, `api_key`, `access_token`, ...) — any
   value shape is redacted because the key name alone justifies it;
-- generic keys (`secret`, `token`) only when the value starts with a literal
-  `[REDACTED]` marker (marker-trail guard from #449), so prose like
-  `Latency token: 500ms` or `The secret: ...` is never mangled;
-- full quoted values after strict keys and after quoted JSON keys
-  (`"token": "hunter2"`), with marker-skip and shape-stable replacement.
+- full quoted values after strict keys, after quoted JSON keys
+  (`"token": "hunter2"`), and after bare generic keys with `=`
+  (`token = "hunter2"` — redacted unconditionally today), with marker-skip and
+  shape-stable replacement;
+- generic keys (`secret`, `token`) with `:` only when the value starts with a
+  literal `[REDACTED]` marker (marker-trail guard from #449), so prose like
+  `Latency token: 500ms` or `The secret: ...` is never mangled.
 
-What is **not** decided: a generic key with a **quoted value that carries no
-marker** — e.g. `token: "hunter2"` in prose or `secret: "Abc12345xyz"` in a pasted
-snippet. Today these survive the redactor (false negative) because redacting every
-quoted value after `secret|token` would mangle ordinary prose (false positive).
+What is **not** decided: a generic key with `:` followed by a **quoted value
+that carries no marker** — e.g. `token: "hunter2"` in prose or
+`secret: "Abc12345xyz"` in a pasted snippet. Today these survive the redactor
+(false negative) because redacting every quoted value after `secret|token` with
+`:` would mangle ordinary prose (false positive). The `=` form is already
+covered, so the policy gap is confined to the `:` form.
 This ADR picks the policy with measurable FP/FN criteria so any future extension
 (#396/#397 follow-ups) can be reviewed against numbers, not vibes.
 
@@ -37,12 +41,18 @@ through three variants of the redactor:
 
 - **V0 — current state of the art:** `redactSensitive` exactly as merged on
   `task/issue-449` (`f9a4b64`), PR #461.
-- **V1 — unconditional:** extend the quoted-value rule to bare `secret|token`
-  keys with `:` or `=`; any quoted value is redacted in full.
-- **V2 — hybrid (shape-gated):** same rule, but the quoted value must be
-  *secret-shaped*: ≥ 8 characters **and** either a known vendor prefix
+- **V1 — unconditional:** extend the quoted-value rule to the `:` form of bare
+  `secret|token` keys (the `=` form already exists); any quoted value is
+  redacted in full.
+- **V2 — hybrid (shape-gated):** same `:`-form rule, but the quoted value must
+  be *secret-shaped*: ≥ 8 characters **and** either a known vendor prefix
   (`sk-`, `ghp_`, `gho_`, `glpat-`, `github_pat_`, `xox`, `AIza`) or a mixed
-  letter+digit run, excluding URL values.
+  letter+digit run, excluding URL values. The unconditional `=` behavior is
+  left untouched, so no existing recall is given up.
+
+On this corpus the `:`-only variants are byte-identical to the `[:=]` variants:
+the only `=` secret row (#4) is secret-shaped, so gating or not gating it
+changes nothing.
 
 Classification: a secret line that ends unchanged is a **false negative (FN)** —
 the leak the redactor exists to prevent; a benign line whose text changes by even
@@ -79,7 +89,7 @@ Legend: **S** = line contains a credential (must be redacted), **B** = benign
 | 19 | `The secret: "top secret sauce" is a phrase.` | B | — | FP | — |
 | 20 | `token: "gpt-4o-mini"` | B | — | FP | FP |
 | 21 | `token: "[REDACTED]"` | B | — | — | — |
-| 22 | `api_key: "not-a-real-80char-key-value-aaaa...` (benign long value) | B | FP\* | FP\* | FP\* |
+| 22 | `api_key: "not-a-real-80char-key-value-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"` (benign long value) | B | FP\* | FP\* | FP\* |
 | 23 | `My token: "see the docs", she said.` | B | — | FP | — |
 
 \* Row 22 is a pre-existing artifact of the strict-key quoted rule in every
@@ -116,9 +126,10 @@ Reading of the numbers:
 `secret|token` values, to be implemented in a future extension of
 `redactSensitive` (#396/#397 scope), not in this change:
 
-1. Redact the full quoted value after a bare `secret` or `token` key with `:` or
-   `=` **only when the value is secret-shaped**: ≥ 8 characters and either a known
-   vendor prefix or a mixed letter+digit run; URLs are never redacted by this rule.
+1. Redact the full quoted value after a bare `secret` or `token` key with `:`
+   **only when the value is secret-shaped**: ≥ 8 characters and either a known
+   vendor prefix or a mixed letter+digit run; URLs are never redacted by this
+   rule. The existing unconditional `=` quoted-value behavior stays as is.
 2. Keep the strict-key whitelist unconditional (key name alone is enough), keep
    the marker-trail guard (#449) and marker-skip untouched.
 3. Vendor prefix list is an open, extensible constant; adding a prefix may only
