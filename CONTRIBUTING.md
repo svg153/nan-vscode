@@ -80,6 +80,7 @@ In that window verify activation, **NaN Builders: Manage Provider**, Chat/Agent 
 Project policy and research live in [`docs/`](docs/):
 
 - [`docs/REPOSITORY.md`](docs/REPOSITORY.md): merge policy, ruleset, topics, and labels.
+- [`docs/AI-DEV-WORKFLOW.md`](docs/AI-DEV-WORKFLOW.md): the AI-assisted development loop (GSD issues, factory phases, gates, review subagents).
 - [`docs/agentic-pipeline.md`](docs/agentic-pipeline.md): automated discovery → Copilot PR → preview → promote pipeline.
 - [`docs/VALIDATION.md`](docs/VALIDATION.md): local validation checklist.
 - [`docs/PROVIDER-RESEARCH.md`](docs/PROVIDER-RESEARCH.md): provider and VS Code API research.
