@@ -35,6 +35,36 @@ test("redactSensitive removes password patterns", () => {
   assert.equal(redactSensitive(input), "password=[REDACTED]");
 });
 
+test("redactSensitive removes GitHub tokens (ghp_ and github_pat_)", () => {
+  const classic = "Token ghp_" + "a".repeat(36) + " leaked";
+  const fine = "Token github_pat_" + "b".repeat(40) + " leaked";
+  assert.equal(redactSensitive(classic), "Token [REDACTED_TOKEN] leaked");
+  assert.equal(redactSensitive(fine), "Token [REDACTED_TOKEN] leaked");
+});
+
+test("redactSensitive removes GitLab PATs (glpat-)", () => {
+  const input = "Token glpat-" + "c".repeat(25) + " leaked";
+  assert.equal(redactSensitive(input), "Token [REDACTED_TOKEN] leaked");
+});
+
+test("redactSensitive removes JWTs (eyJ...)", () => {
+  const jwt =
+    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9." +
+    "eyJzdWIiOiIxMjM0NTY3ODkwIn0." +
+    "dQw4w9WgXcQY-1aBcDeFgHiJkLmNoPqRsTuVwXyZ2";
+  assert.equal(redactSensitive("auth: " + jwt), "auth: [REDACTED_TOKEN]");
+});
+
+test("redactSensitive removes base64 secrets with +/= runs", () => {
+  const secret = "ab+c/dEf" + "G".repeat(40) + "==";
+  assert.equal(redactSensitive("secret " + secret + " end"), "secret [REDACTED_TOKEN] end");
+});
+
+test("redactSensitive does not redact ordinary words or short identifiers", () => {
+  const input = "identifier shortToken123 and normal conversation text";
+  assert.equal(redactSensitive(input), input);
+});
+
 test("redactSensitive keeps safe text unchanged", () => {
   const input = "Hello world, this is safe content.";
   assert.equal(redactSensitive(input), input);
