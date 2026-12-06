@@ -77,6 +77,39 @@ test("bundle scrubs secret assignments and user paths from log lines", () => {
   assert.match(bundle, /apiKey=\*{6}|apiKey":"\*{6}/);
 });
 
+test("bundle scrubs JSON-escaped and mixed-separator user path variants", () => {
+  const home = String.raw`C:\Users\alice`;
+  const bundle = collectDiagnosticsBundle(
+    bundleInput({
+      diagnosticLog: [
+        // JSON-escaped backslashes: each `\` doubled inside the JSON string.
+        String.raw`{"event":"log.ready","file":"C:\\Users\\alice\\AppData\\Roaming\\nan.log"}`,
+        // Escaped forward slashes.
+        String.raw`{"event":"path","dir":"C:\/Users\/alice"}`,
+        // Mixed casing and separators.
+        String.raw`{"event":"misc","p":"c:/USERS/Alice/tmp"}`,
+      ].join("\n"),
+      redactedPaths: [home],
+    }),
+  );
+  assert.doesNotMatch(bundle, /alice/i);
+  assert.doesNotMatch(bundle, /Users/i);
+  assert.match(bundle, /"file":"~/);
+  assert.match(bundle, /"dir":"~"/);
+});
+
+test("bundle keeps scrubbing plain user paths (no regression)", () => {
+  const home = String.raw`C:\Users\svg15`;
+  const bundle = collectDiagnosticsBundle(
+    bundleInput({
+      diagnosticLog: String.raw`{"event":"log.ready","file":"` + home + String.raw`\AppData\nan.log"}`,
+      redactedPaths: [home],
+    }),
+  );
+  assert.doesNotMatch(bundle, /svg15/);
+  assert.match(bundle, /"file":"~\\/);
+});
+
 test("bundle includes only allowlisted settings and bounds the log", () => {
   const bundle = collectDiagnosticsBundle(
     bundleInput({

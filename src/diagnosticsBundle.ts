@@ -140,6 +140,31 @@ function scrubSecretAssignments(text: string): string {
   return text.replace(SECRET_ASSIGNMENT, (_match, prefix: string) => `${prefix}${REDACTED}`);
 }
 
+/**
+ * Separator match for the path-variant pattern: two literal backslashes
+ * (JSON-escaped `\`), an escaped forward slash (`\/`), one backslash, or one
+ * forward slash. Longest forms first so they win over the shorter ones.
+ */
+const PATH_SEPARATOR_VARIANT = String.raw`(?:\\\\|\\\/|\\|\/)`;
+
+function escapeForRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Regex source matching a user path across the shapes it can take in bundle
+ * content: plain text, JSON-escaped backslashes (`C:\\Users\\...`), escaped
+ * forward slashes (`C:\/Users`), and mixed casing or separators (Windows
+ * paths are case-insensitive and separator-tolerant).
+ */
+function pathVariantPattern(path: string): string {
+  let pattern = "";
+  for (const char of path) {
+    pattern += char === "\\" || char === "/" ? PATH_SEPARATOR_VARIANT : escapeForRegExp(char);
+  }
+  return pattern;
+}
+
 /** Final defensive layer: caller-known secret values and user paths. */
 function scrubUserContent(text: string, input: DiagnosticsBundleInput): string {
   let result = text;
@@ -150,7 +175,7 @@ function scrubUserContent(text: string, input: DiagnosticsBundleInput): string {
   }
   for (const path of input.redactedPaths ?? []) {
     if (path) {
-      result = result.split(path).join("~");
+      result = result.replace(new RegExp(pathVariantPattern(path), "gi"), "~");
     }
   }
   return result;
