@@ -255,6 +255,27 @@ Requests are queued per API key. NaN serves at most 7 concurrent requests per ke
 
 **NaN Builders: Export Conversation** saves the most recent chat as Markdown, and **NaN Builders: Export Conversation as HTML** saves it as a single self-contained `.html` file with embedded styles (no external resources; opens in any local browser). Both formats redact sensitive data before writing. Recording is controlled by `nanBuilders.recordConversations` (default `true`): with the setting on, each completed chat replaces the previous snapshot; with it off, nothing is recorded and the command reports that there is nothing to export. Retention is deliberately minimal — the snapshot lives only in the extension's memory, never in logs, extension storage, or on disk; only the text of user and assistant messages is kept (tool calls and results are not), sensitive-looking strings such as API keys and tokens are redacted on export, a newer chat replaces the snapshot, and disposing the extension clears it. Export writes the file only when you confirm the save dialog.
 
+#### What gets redacted
+
+Both export commands run the same redactor before writing. The shapes it covers:
+
+| Shape | Example | Written as |
+|-------|---------|------------|
+| Vendor keys | `sk-...`, `ghp_...`, `github_pat_...`, `glpat-...`, JWTs | `[REDACTED_API_KEY]` / `[REDACTED_TOKEN]` |
+| Azure connection strings and SAS | `DefaultEndpointsProtocol=...`, `sig=...` | `[REDACTED_TOKEN]` |
+| `key=value` / `key: value` with a known key | `password = hunter2`, `"client_secret": "..."` | `key=[REDACTED]` |
+| URL userinfo | `https://user:pass@host/path` | `https://[REDACTED]@host/path` |
+| URL query/fragment params | `?api_key=...`, `&token=...`, `#access_token=...` | `?api_key=[REDACTED]` |
+
+Known limits: a literal `?` or `@` inside an unencoded password ends the
+userinfo match, and percent-encoded parameter names (`?%74oken=`) are not
+recognised. A quoted value after a bare `secret:` or `token:` key is redacted
+only when it looks like a secret — at least 8 characters and either a known
+vendor prefix or a mix of letters and digits — so a short password such as
+`token: "hunter2"` still needs manual review before sharing. The full policy,
+the false-positive/false-negative corpus and its numbers live in
+[docs/adr/secret-redaction-key-value-policy.md](docs/adr/secret-redaction-key-value-policy.md).
+
 ### Choosing the inline completion model
 
 Run **NaN Builders: Set Inline Completion Model** from the Command Palette (it is also the **Set inline completion model** entry under *Inline completions* in **NaN Builders: Manage Provider**) and pick any model ID returned by `/v1/models`, or pick **Disable inline completions** to clear `nanBuilders.completionModel` and unregister the provider. The picker reuses the model-discovery cache the chat picker already fills, marks the model that is currently configured, and writes the global `nanBuilders.completionModel` setting; the existing configuration listener registers or disposes the inline provider, so nothing else changes. When no API key is configured or discovery fails, the command shows an actionable warning naming the failing endpoint and the command to run next, and leaves the setting untouched; dismissing the picker writes nothing.
