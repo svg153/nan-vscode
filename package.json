@@ -318,6 +318,7 @@
                                         },
                                         "env": {
                                           "type": "object",
+                                          "additionalProperties": { "type": "string" },
                                           "description": "stdio only: extra environment variables (string values only)."
                                         },
                                         "url": {
@@ -326,6 +327,7 @@
                                         },
                                         "headers": {
                                           "type": "object",
+                                          "additionalProperties": { "type": "string" },
                                           "description": "http only: request headers (string values only)."
                                         },
                                         "version": {

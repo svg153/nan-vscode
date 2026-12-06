@@ -98,6 +98,18 @@ export function parseMcpServerConfigs(raw: unknown): McpServerConfig[] {
   return configs;
 }
 
+/**
+ * Normalizes the raw `nanBuilders.mcp.toolAllowlist` setting. A malformed
+ * (non-array or non-string) value must deny everything: without this guard a
+ * string value would match by substring via `String.prototype.includes`.
+ */
+export function parseToolAllowlist(raw: unknown): string[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  return raw.filter((entry): entry is string => typeof entry === "string");
+}
+
 /** Deny-by-default: a server is provided only when its id is explicitly allowlisted. */
 export function isMcpServerAllowed(config: McpServerConfig, toolAllowlist: readonly string[]): boolean {
   return toolAllowlist.includes(config.id);
@@ -156,7 +168,7 @@ export function createMcpServerDefinitionProvider(): vscode.McpServerDefinitionP
       if (settings.get<boolean>("enabled", false) !== true) {
         return [];
       }
-      const allowlist = settings.get<string[]>("toolAllowlist", []);
+      const allowlist = parseToolAllowlist(settings.get<unknown>("toolAllowlist", []));
       const configs = parseMcpServerConfigs(settings.get<unknown[]>("servers", []));
       return buildMcpServerDefinitions(configs, allowlist);
     },

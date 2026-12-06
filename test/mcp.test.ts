@@ -221,6 +221,23 @@ test("provider provides nothing when the allowlist is empty", async () => {
   }
 });
 
+test("parseToolAllowlist denies malformed allowlists instead of substring-matching", async () => {
+  assert.deepEqual(mcp.parseToolAllowlist(undefined), []);
+  assert.deepEqual(mcp.parseToolAllowlist("local-fs-extra"), []);
+  assert.deepEqual(mcp.parseToolAllowlist(["local-fs", 7, null]), ["local-fs"]);
+  resetSettings();
+  settings.set("nanBuilders.mcp.enabled", true);
+  settings.set("nanBuilders.mcp.servers", [stdioServer]);
+  settings.set("nanBuilders.mcp.toolAllowlist", "local-fs-extra");
+  const provider = mcp.createMcpServerDefinitionProvider();
+  try {
+    const definitions = await provider.provideMcpServerDefinitions(undefined as never);
+    assert.deepEqual(definitions ?? [], []);
+  } finally {
+    provider.dispose();
+  }
+});
+
 test("provider provides allowlisted servers when enabled", async () => {
   resetSettings();
   settings.set("nanBuilders.mcp.enabled", true);
