@@ -1,15 +1,27 @@
 name: Scorecard supply-chain security
 
 # OpenSSF Scorecard posture gate: audits repo hygiene (branch protection,
-# token permissions, maintained status, etc.) on a weekly schedule and uploads
-# the SARIF results to the Security tab (code scanning). Complements — does not
-# duplicate — dependency-review.yml, which gates individual PR advisories.
+# token permissions, maintained status, etc.) weekly, on every push to main and
+# whenever branch protection changes, then uploads the SARIF results to the
+# Security tab (code scanning). Complements — does not duplicate —
+# dependency-review.yml, which gates individual PR advisories.
 
 on:
+  # Weekly posture snapshot.
   schedule:
-    # Weekly, Monday 05:30 UTC (off-peak, avoids the top-of-hour rush).
     - cron: "30 5 * * 1"
+  # Refresh the Branch-Protection check as soon as the rules change.
+  branch_protection_rule:
+  # Keep the Maintained check current without waiting a week.
+  push:
+    branches: [main]
   workflow_dispatch:
+
+# One run at a time per ref: a push while the weekly scan is in flight cancels
+# the older run instead of stacking two API-heavy scans.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions: {}
 
@@ -17,6 +29,8 @@ jobs:
   analysis:
     name: Scorecard analysis
     runs-on: ubuntu-latest
+    # Scorecard only scores the default branch.
+    if: ${{ github.event.repository.default_branch == github.ref_name }}
     permissions:
       # Needed to upload SARIF results to code scanning (Security tab).
       security-events: write
