@@ -300,3 +300,60 @@ test("formatConversationHtml with empty turns still renders header (#471)", () =
   assert.ok(html.includes(MODEL_ID));
 });
 
+test("redactSensitive withholds URL userinfo and keeps scheme and host", () => {
+  assert.equal(redactSensitive("https://user:pass@db.example.com/mydb"), "https://[REDACTED]@db.example.com/mydb");
+  assert.equal(
+    redactSensitive("postgres://admin:s3cr3t@10.0.0.5:5432/app"),
+    "postgres://[REDACTED]@10.0.0.5:5432/app",
+  );
+  assert.equal(
+    redactSensitive("redis://default:hunter2@cache.example.com:6379"),
+    "redis://[REDACTED]@cache.example.com:6379",
+  );
+});
+
+test("redactSensitive redacts URL credential params without eating the rest of the query", () => {
+  assert.equal(
+    redactSensitive("https://api.example.com/v1?api_key=abcdef123456&model=gpt"),
+    "https://api.example.com/v1?api_key=[REDACTED]&model=gpt",
+  );
+  assert.equal(
+    redactSensitive("https://api.example.com/v1?key=abcdef123456&token=zzz999&page=2"),
+    "https://api.example.com/v1?key=[REDACTED]&token=[REDACTED]&page=2",
+  );
+  assert.equal(
+    redactSensitive("https://host/callback#access_token=abcdef123456"),
+    "https://host/callback#access_token=[REDACTED]",
+  );
+  assert.equal(
+    redactSensitive("https://host/path?secret=Abc12345&page=2"),
+    "https://host/path?secret=[REDACTED]&page=2",
+  );
+});
+
+test("redactSensitive shape-gates generic URL params so documentation URLs stay readable", () => {
+  assert.equal(
+    redactSensitive("https://api.example.com/v1?key=AIzaSyB1234567890abcdefg"),
+    "https://api.example.com/v1?key=[REDACTED]",
+  );
+  assert.equal(redactSensitive("https://host/hook?sig=a9f8e7d6c5b4"), "https://host/hook?sig=[REDACTED]");
+  // Short and prose-shaped values are not credentials.
+  assert.equal(redactSensitive("https://example.com?key=value"), "https://example.com?key=value");
+  assert.equal(redactSensitive("https://example.com?auth=on"), "https://example.com?auth=on");
+});
+
+test("redactSensitive leaves benign URLs and prose untouched", () => {
+  for (const line of [
+    "https://api.nan.builders/v1/models",
+    "https://github.com/svg153/nan-vscode/pull/491",
+    "https://example.com/search?q=hello+world&page=2",
+    "https://example.com/docs#getting-started",
+    "Explore https://example.com/user@example.com",
+    "See the table at https://example.com?ref=token",
+    "https://example.com/path?filter=key%3Dvalue",
+    "Latency token: 500ms",
+    "The secret: nothing to see",
+  ]) {
+    assert.equal(redactSensitive(line), line);
+  }
+});

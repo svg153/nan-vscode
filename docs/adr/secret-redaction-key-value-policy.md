@@ -173,3 +173,76 @@ content-independent signal exists.
 - Changing the `[REDACTED]` marker semantics (#449).
 - Content-independent detection (entropy scoring, dictionaries) — explicitly
   deferred; V2's shape gate is the boundary of this decision.
+
+## Extension: credentials embedded in URLs (#489)
+
+The V2 decision above deliberately excludes URLs ("URLs are never redacted by
+this rule"), because a shape gate tuned for prose would mangle documentation
+links. But an export pasted into a bug report frequently contains a connection
+string, and both `user:password@host` and `?api_key=...` leaked untouched.
+URLs therefore get their own rules, evaluated with the same classification:
+
+- **S** = line contains a credential somewhere in a URL (must lose that value);
+- **B** = benign URL or prose (must stay byte-identical).
+
+Rules evaluated:
+
+- **U0 — no URL rule** (state before this extension): the strict-key `=` rules
+  can fire inside a query string, but they consume `&` and the rest of the URL.
+- **U1 — adopted**: (a) withhold the whole userinfo chunk of
+  `scheme://userinfo@host`, keeping scheme and host readable; (b) redact
+  credential query/fragment parameters prefixed by `?`, `&` or `#`, with an
+  always-redact list (`api_key`, `token`, `access_token`, `refresh_token`,
+  `id_token`, `authorization`, `bearer`, `password`, `passwd`, `secret`,
+  `client_secret`, `signature`) and a shape-gated remainder (`key`, `auth`,
+  `sig`: ≥ 8 chars and vendor-prefixed or mixed letter+digit); values stop at
+  `&` and `#`, so the rest of the query survives.
+
+### URL corpus
+
+| # | Line | Class | U0 | U1 |
+|---|------|-------|----|----|
+| 1 | `https://user:pass@db.example.com/mydb` | S | FN | R |
+| 2 | `postgres://admin:s3cr3t@10.0.0.5:5432/app` | S | FN | R |
+| 3 | `redis://default:hunter2@cache.example.com:6379` | S | FN | R |
+| 4 | `https://api.example.com/v1?api_key=abcdef123456&model=gpt` | S | R* | R |
+| 5 | `https://api.example.com/v1?key=abcdef123456&token=zzz999` | S | FN | R |
+| 6 | `https://host/callback#access_token=abcdef123456` | S | R | R |
+| 7 | `https://host/path?secret=Abc12345&page=2` | S | R* | R |
+| 8 | `https://api.example.com/v1?key=AIzaSyB1234567890abcdefg` | S | FN | R |
+| 9 | `https://host/hook?sig=a9f8e7d6c5b4` | S | FN | R |
+| 10 | `https://api.nan.builders/v1/models` | B | — | — |
+| 11 | `https://github.com/svg153/nan-vscode/pull/491` | B | — | — |
+| 12 | `https://example.com/search?q=hello+world&page=2` | B | — | — |
+| 13 | `https://example.com/docs#getting-started` | B | — | — |
+| 14 | `Explore https://example.com/user@example.com` (the `@` is in the path) | B | — | — |
+| 15 | `See the table at https://example.com?ref=token` | B | — | — |
+| 16 | `https://example.com/path?filter=key%3Dvalue` | B | — | — |
+| 17 | `https://example.com?key=value` (documentation example) | B | — | — |
+
+* Rowed as `R` because the credential is gone, but U0 also deletes the rest of
+the query (`&model=gpt`, `&page=2`): a fidelity defect, fixed by the `&`/`#`
+value boundary in U1.
+
+### URL metrics
+
+| Variant | FN (of 9 secrets) | FP (of 8 benign) | Truncated queries |
+|---------|-------------------|------------------|-------------------|
+| U0 — no URL rule | 6 (66.7%) | 0 (0.0%) | 3 |
+| U1 — adopted | 0 (0.0%) | 0 (0.0%) | 0 |
+
+The prose corpus above is unaffected: rows 1–23 produce the same classification
+before and after the change, so the URL rules do not widen the V2 gate.
+
+### URL decision
+
+Adopt U1. It buys full recall on the URL corpus at zero measured FP cost while
+also fixing the query-truncation defect. Accepted trade-offs:
+
+- a username-only URL (`https://me@host`) is redacted too — usernames in URLs are
+  rare and identifying;
+- `?key=<mixed 8+ chars>` is redacted even in a benign example. Documentation
+  uses `key=value`, which the shape gate leaves intact.
+
+Revisit if a benign URL with a mixed-character `key`/`auth`/`sig` value is
+reported mangled.
