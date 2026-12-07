@@ -20,3 +20,6 @@ plugin.json
 tsconfig.json
 renovate.json
 **/*.map
+
+.software-factory/**
+*.vsix
