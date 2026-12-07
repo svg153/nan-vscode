@@ -19,7 +19,7 @@
  *   node scripts/merge-plan.cjs --repo=owner/repo
  */
 
-const { execSync } = require("node:child_process");
+const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -32,13 +32,24 @@ const HEADING = /^## Tabla de PRs abiertos \(\d+, orden topológico\)$/m;
 const FOOTER = /^\*Generado por .*\*$/m;
 const TITLE_LIMIT = 90;
 
+/** `owner/repo` only: the value reaches the gh argv, never a shell. */
+function validateRepo(repo) {
+  if (repo !== undefined && !/^[\w.-]+\/[\w.-]+$/.test(repo)) {
+    throw new Error('--repo debe ser "owner/repo", recibido: "' + repo + '"');
+  }
+  return repo;
+}
+
 function fetchOpenPullRequests(repo) {
-  const repoFlag = repo ? " --repo " + repo : "";
-  const raw = execSync(
-    "gh pr list" + repoFlag + " --state open --limit 500 " +
-      "--json number,title,baseRefName,headRefName,isDraft,mergeable,url",
-    { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 },
-  );
+  validateRepo(repo);
+  const args = [
+    "pr", "list", "--state", "open", "--limit", "500",
+    "--json", "number,title,baseRefName,headRefName,isDraft,mergeable,url",
+  ];
+  if (repo) {
+    args.push("--repo", repo);
+  }
+  const raw = execFileSync("gh", args, { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
   return JSON.parse(raw);
 }
 
@@ -97,7 +108,7 @@ function truncate(text, limit) {
   return value.length <= limit ? value : value.slice(0, limit - 1) + "…";
 }
 
-/** Root→leaf stacks from the same graph the table uses. */
+/** Root→leaf stacks from the same graph the table uses; every leaf path is emitted. */
 function renderChains(pullRequests) {
   const byHead = new Map(pullRequests.map((pr) => [pr.headRefName, pr.number]));
   const byNumber = new Map(pullRequests.map((pr) => [pr.number, pr]));
@@ -119,21 +130,31 @@ function renderChains(pullRequests) {
   });
 
   const lines = [];
-  let loose = 0;
+  const listed = new Set();
+  const walk = (number, trail) => {
+    const kids = (children.get(number) ?? []).slice().sort((a, b) => a - b);
+    trail.push(number);
+    if (kids.length === 0) {
+      // A lone root is not a stack: it stays out of the list and out of `listed`.
+      if (trail.length > 1) {
+        lines.push("- " + trail.map((value) => "#" + value).join(" → "));
+        for (const value of trail) {
+          listed.add(value);
+        }
+      }
+    } else {
+      for (const kid of kids) {
+        if (!trail.includes(kid)) {
+          walk(kid, trail);
+        }
+      }
+    }
+    trail.pop();
+  };
   for (const root of roots) {
-    const chain = [];
-    let current = root;
-    while (current !== undefined) {
-      chain.push(current);
-      const next = (children.get(current) ?? []).sort((a, b) => a - b);
-      current = next.length === 1 ? next[0] : undefined;
-    }
-    if (chain.length === 1) {
-      loose += 1;
-      continue;
-    }
-    lines.push("- " + chain.map((number) => "#" + number).join(" → "));
+    walk(root, []);
   }
+  const loose = pullRequests.length - listed.size;
 
   return [
     CHAINS_START,
@@ -202,15 +223,25 @@ function replaceChains(document, pullRequests) {
   return document.replace(blockPattern(CHAINS_START, CHAINS_END), renderChains(pullRequests));
 }
 
-function replaceFooter(document, count) {
-  return document.replace(FOOTER, renderFooter(count));
+function replaceFooter(document, count, now) {
+  if (!FOOTER.test(document)) {
+    throw new Error("falta el pie \"*Generado por ...*\" en " + DOC);
+  }
+  return document.replace(FOOTER, renderFooter(count, now));
 }
 
 function main(argv) {
   const check = argv.includes("--check");
   const dry = argv.includes("--dry");
   const repo = argv.find((arg) => arg.startsWith("--repo="))?.slice("--repo=".length);
-  const pullRequests = fetchOpenPullRequests(repo);
+  const now = new Date();
+  let pullRequests;
+  try {
+    pullRequests = fetchOpenPullRequests(validateRepo(repo));
+  } catch (error) {
+    console.error((error instanceof Error ? error.message : String(error)));
+    return 1;
+  }
   const table = renderTable(pullRequests);
   const document = fs.readFileSync(DOC, "utf8");
 
@@ -235,6 +266,16 @@ function main(argv) {
       console.error("merge-plan desactualizado: la seccion de cadenas no coincide con el grafo actual.");
       return 1;
     }
+    const currentFooter = FOOTER.exec(document)?.[0];
+    if (currentFooter === undefined) {
+      console.error("merge-plan desactualizado: falta el pie \"*Generado por ...*\".");
+      return 1;
+    }
+    const withoutDate = (value) => value.replace(/\d{4}-\d{2}-\d{2}/g, "<date>");
+    if (withoutDate(currentFooter) !== withoutDate(renderFooter(table.ordered.length, now))) {
+      console.error("merge-plan desactualizado: el pie no coincide con el recuento de PRs.");
+      return 1;
+    }
     console.log("merge-plan al dia (" + table.ordered.length + " PRs abiertos).");
     return 0;
   }
@@ -245,8 +286,11 @@ function main(argv) {
     return 0;
   }
 
-  const output = replaceFooter(replaceChains(replaceBlock(document, table), pullRequests), table.ordered.length)
-    .replace(/\s*$/, "\n");
+  const output = replaceFooter(
+    replaceChains(replaceBlock(document, table), pullRequests),
+    table.ordered.length,
+    now,
+  ).replace(/\s*$/, "\n");
   fs.writeFileSync(DOC, output);
   console.log("merge-plan regenerado (" + table.ordered.length + " PRs abiertos).");
   return 0;
@@ -256,4 +300,4 @@ if (require.main === module) {
   process.exitCode = main(process.argv.slice(2));
 }
 
-module.exports = { orderPullRequests, renderChains, renderFooter, renderTable };
+module.exports = { orderPullRequests, renderChains, renderFooter, renderTable, validateRepo };

@@ -17,6 +17,7 @@ interface MergePlan {
   renderChains(pullRequests: PullRequestLike[]): string;
   renderFooter(count: number, now?: Date): string;
   renderTable(pullRequests: PullRequestLike[]): { ordered: number[]; heading: string; body: string };
+  validateRepo(repo: string | undefined): string | undefined;
 }
 
 const mergePlan = createRequire(__filename)("../../scripts/merge-plan.cjs") as MergePlan;
@@ -84,6 +85,48 @@ test("renderChains lists root-to-leaf stacks and counts loose PRs", () => {
   assert.match(chains, /1 PR\(s\) sin dependientes no se listan\./);
   assert.equal(chains.includes("#5 →"), false, "a single PR is not a chain");
   assert.match(chains, /^<!-- merge-plan-chains:end -->$/m);
+});
+
+test("renderChains follows every branch when a PR has two stacked children", () => {
+  const chains = mergePlan.renderChains([
+    pullRequest(100, "main"),
+    pullRequest(200, "task/issue-100"),
+    pullRequest(300, "task/issue-100"),
+    pullRequest(400, "task/issue-300"),
+  ]);
+
+  assert.match(chains, /^- #100 → #200$/m, "short branch is emitted");
+  assert.match(chains, /^- #100 → #300 → #400$/m, "long branch is emitted");
+  assert.match(chains, /0 PR\(s\) sin dependientes no se listan\./);
+});
+
+test("renderChains counts every PR as listed or unlisted, never both", () => {
+  const pullRequests = [
+    pullRequest(1, "main"),
+    pullRequest(2, "main"),
+    pullRequest(3, "main"),
+    pullRequest(9, "main"),
+    pullRequest(11, "task/issue-1"),
+    pullRequest(12, "task/issue-1"),
+    pullRequest(21, "task/issue-2"),
+    pullRequest(31, "task/issue-3"),
+  ];
+  const chains = mergePlan.renderChains(pullRequests);
+  const listed = new Set(
+    [...chains.matchAll(/#(\d+)/g)].map((match) => Number(match[1])),
+  );
+  const reported = Number(/^.*?(\d+) PR\(s\) sin dependientes no se listan\.$/m.exec(chains)?.[1]);
+
+  assert.equal(listed.size + reported, pullRequests.length);
+  assert.equal(reported, 1);
+});
+
+test("validateRepo accepts owner/repo and rejects shell metacharacters", () => {
+  assert.equal(mergePlan.validateRepo("svg153/nan-vscode"), "svg153/nan-vscode");
+  assert.equal(mergePlan.validateRepo(undefined), undefined);
+  assert.throws(() => mergePlan.validateRepo("a/b; echo pwned"), /owner\/repo/);
+  assert.throws(() => mergePlan.validateRepo("a/b && rm -rf /"), /owner\/repo/);
+  assert.throws(() => mergePlan.validateRepo("a/b|c"), /owner\/repo/);
 });
 
 test("renderFooter records the date and the PR count", () => {
