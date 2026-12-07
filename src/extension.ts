@@ -336,7 +336,22 @@ export function activate(context: vscode.ExtensionContext): {
     vscode.commands.registerCommand(PUBLIC_COMMANDS.manage, () => manageProvider(context, provider, refreshAccountUsage)),
     vscode.commands.registerCommand(PUBLIC_COMMANDS.refreshModels, async () => {
       provider.refresh();
-      vscode.window.showInformationMessage("NaN Builders model list refreshed.");
+      try {
+        const modelIds = await vscode.window.withProgress(
+          {
+            location: vscode.ProgressLocation.Notification,
+            title: "NaN Builders: refreshing the model list",
+          },
+          () => provider.probeConfiguredKey(),
+        );
+        void vscode.window.showInformationMessage(
+          `NaN Builders model list refreshed: ${modelIds.length} model${modelIds.length === 1 ? "" : "s"} available.`,
+        );
+      } catch (error) {
+        void vscode.window.showWarningMessage(
+          `NaN Builders could not refresh the model list: ${errorMessage(error)}`,
+        );
+      }
     }),
     vscode.commands.registerCommand(PUBLIC_COMMANDS.testConnection, () => testConnection(provider)),
     vscode.commands.registerCommand(PUBLIC_COMMANDS.showModels, () => showAvailableModels(provider)),
@@ -605,7 +620,13 @@ async function setCompletionModel(provider: NanChatModelProvider): Promise<void>
   const previousFailure = provider.discoveryError();
   let models: vscode.LanguageModelChatInformation[];
   try {
-    models = await provider.provideLanguageModelChatInformation({ silent: true }, cancellation.token);
+    models = await vscode.window.withProgress(
+      {
+        location: vscode.ProgressLocation.Notification,
+        title: "NaN Builders: discovering the models this key can use",
+      },
+      () => provider.provideLanguageModelChatInformation({ silent: true }, cancellation.token),
+    );
   } finally {
     cancellation.dispose();
   }
@@ -680,7 +701,13 @@ async function showAvailableModels(provider: NanChatModelProvider): Promise<void
   const previousFailure = provider.discoveryError();
   let models: vscode.LanguageModelChatInformation[];
   try {
-    models = await provider.provideLanguageModelChatInformation({ silent: true }, cancellation.token);
+    models = await vscode.window.withProgress(
+      {
+        location: vscode.ProgressLocation.Notification,
+        title: "NaN Builders: discovering the models this key can use",
+      },
+      () => provider.provideLanguageModelChatInformation({ silent: true }, cancellation.token),
+    );
   } finally {
     cancellation.dispose();
   }
@@ -1369,7 +1396,13 @@ async function testConnection(provider: NanChatModelProvider): Promise<void> {
   }
 
   try {
-    const modelIds = await provider.probeConfiguredKey();
+    const modelIds = await vscode.window.withProgress(
+      {
+        location: vscode.ProgressLocation.Notification,
+        title: "NaN Builders: testing the connection",
+      },
+      () => provider.probeConfiguredKey(),
+    );
     diagnostic("testConnection.complete", { modelCount: modelIds.length });
     if (modelIds.length === 0) {
       vscode.window.showWarningMessage(formatConnectionWarning(provider.getBaseUrl(), provider.discoveryError()));
@@ -1521,7 +1554,13 @@ async function showDiagnostics(
 ): Promise<void> {
   let markdown: string;
   try {
-    markdown = await diagnosticsReport(context, provider);
+    markdown = await vscode.window.withProgress(
+      {
+        location: vscode.ProgressLocation.Notification,
+        title: "NaN Builders: collecting diagnostics",
+      },
+      () => diagnosticsReport(context, provider),
+    );
   } catch (error) {
     vscode.window.showErrorMessage(errorMessage(error));
     return;
