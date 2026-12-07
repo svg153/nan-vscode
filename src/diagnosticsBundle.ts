@@ -40,6 +40,7 @@ const BUNDLE_SETTING_KEYS: ReadonlyArray<{ key: string; defaultValue: string | n
   { key: "diagnostics.enabled", defaultValue: false },
   { key: "failoverOnThrottle", defaultValue: false },
   { key: "completionModel", defaultValue: "" },
+  { key: "inlineCompletionsEnabled", defaultValue: true },
   { key: "completionMaxTokens", defaultValue: 1024 },
   { key: "completionDebounceMs", defaultValue: 150 },
 ];

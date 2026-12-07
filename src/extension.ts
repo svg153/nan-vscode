@@ -7,6 +7,11 @@ import { configureDiagnosticFile, diagnostic, flushDiagnostics } from "./diagnos
 import { collectDiagnosticsBundle, DIAGNOSTICS_BUNDLE_SAVED_MESSAGE } from "./diagnosticsBundle";
 import { HttpEndpointConsentDeniedError, HttpEndpointGuard } from "./httpEndpointGuard";
 import { NanInlineCompletionProvider } from "./inlineCompletionProvider";
+import {
+  INLINE_ENABLED_SETTING,
+  resolveInlineEnabled,
+  toggleInlineCompletions as inlineToggle,
+} from "./inlineCompletionToggle";
 import { buildCompletionModelPickItems, completionModelFromPick } from "./completionModelPicker";
 import { buildAvailableModelPickItems, type AvailableModelOption } from "./availableModelPicker";
 import { buildProfilePickItems, profileFromPick } from "./profilePicker";
@@ -475,6 +480,9 @@ export function activate(context: vscode.ExtensionContext): {
           vscode.commands.registerCommand(PUBLIC_COMMANDS.exportConversationJsonl, () =>
             exportConversation(exportHost(provider), JSONL_EXPORT),
           ),
+          vscode.commands.registerCommand(PUBLIC_COMMANDS.toggleInlineCompletions, () =>
+            toggleInlineCompletions(),
+          ),
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration("nanBuilders")) {
         provider.refresh();
@@ -724,8 +732,20 @@ function currentCompletionModel(): string {
 }
 
 /**
- * "Show Available Models": lists the chat models the configured key can reach,
- * with context and capability hints, and copies the selected id for
+ * "Toggle Inline Completions": pauses ghost text without clearing
+ * `nanBuilders.completionModel`, so resuming does not require re-picking a
+ * model from the catalog (#226).
+ */
+async function toggleInlineCompletions(): Promise<void> {
+  const configuration = vscode.workspace.getConfiguration("nanBuilders");
+  const current = resolveInlineEnabled(configuration.get<unknown>(INLINE_ENABLED_SETTING));
+  const next = inlineToggle(current, currentCompletionModel().length > 0);
+  await configuration.update(INLINE_ENABLED_SETTING, next.enabled, vscode.ConfigurationTarget.Global);
+  vscode.window.showInformationMessage(next.message);
+}
+
+/**
+ * "Show Available Models": lists the chat models the configured key can reach, * with context and capability hints, and copies the selected id for
  * `profile::model` routing or `nanBuilders.completionModel`. Discovery goes
  * through the same cached path as the chat and inline-completion pickers, so a
  * warm cache answers without a second `/v1/models` request.

@@ -52,7 +52,8 @@
         "onCommand:nanBuilders.switchProfile",
         "onCommand:nanBuilders.exportConversation",
         "onCommand:nanBuilders.exportConversationHtml",
-        "onCommand:nanBuilders.exportConversationJsonl"
+        "onCommand:nanBuilders.exportConversationJsonl",
+        "onCommand:nanBuilders.toggleInlineCompletions"
   ],
   "main": "./out/src/extension.js",
   "contributes": {
@@ -199,6 +200,11 @@
         "command": "nanBuilders.exportConversationJsonl",
         "category": "NaN Builders",
         "title": "Export Conversation as JSON Lines"
+      },
+      {
+        "command": "nanBuilders.toggleInlineCompletions",
+        "category": "NaN Builders",
+        "title": "Toggle Inline Completions"
       }
     ],
     "configuration": {
@@ -291,6 +297,11 @@
             "Show every ID returned by GET /models except obvious non-chat endpoints (embeddings, rerank, transcription, image generation). Capability fields from the endpoint take precedence over defaults."
           ],
           "markdownDescription": "How the model list from `GET /models` is filtered. `auto` enables Copilot-style auto-discovery for trusted OpenAI-compatible endpoints: unknown chat models appear with capabilities declared by the endpoint, or conservative defaults when none are declared. Use only with endpoints you trust."
+        },
+        "nanBuilders.inlineCompletionsEnabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Pause inline (ghost-text) completions without clearing nanBuilders.completionModel. Empty completionModel still disables the feature entirely; this setting keeps the model choice so \"NaN Builders: Toggle Inline Completions\" can resume suggestions without picking a model again."
         },
         "nanBuilders.completionModel": {
           "type": "string",

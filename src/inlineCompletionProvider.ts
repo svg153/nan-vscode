@@ -2,7 +2,7 @@ import * as vscode from "vscode";
 import { isCompletionExcluded } from "./completionExclusions";
 import { resolveCompletionDebounceMs, resolveCompletionMaxTokens, resolveCompletionPromptChars, resolveCompletionSuffixChars } from "./completionTuning";
 import { DEFAULT_API_BASE_URL, SECRET_API_KEY } from "./constants";
-import { diagnostic } from "./diagnostics";
+import { INLINE_ENABLED_SETTING, resolveInlineEnabled } from "./inlineCompletionToggle";import { diagnostic } from "./diagnostics";
 import type { HttpEndpointAuthorizer } from "./httpEndpointGuard";
 import {
   buildCompletionRequest,
@@ -68,7 +68,13 @@ export class NanInlineCompletionProvider implements vscode.InlineCompletionItemP
         return undefined;
       }
       const model = configuration.get<string>("completionModel", "").trim();
-      if (!model || controller.signal.aborted) {
+      // A paused feature sends no request and no key lookup, exactly like an
+      // empty model, but keeps the model choice (#226).
+      if (
+        !model ||
+        !resolveInlineEnabled(configuration.get<unknown>(INLINE_ENABLED_SETTING)) ||
+        controller.signal.aborted
+      ) {
         return undefined;
       }
       const apiKey = await this.completionApiKey(model);
