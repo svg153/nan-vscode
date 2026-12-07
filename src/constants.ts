@@ -17,6 +17,7 @@ export const PUBLIC_COMMANDS = {
   testConnection: "nanBuilders.testConnection",
   showDiagnostics: "nanBuilders.showDiagnostics",
   copyDiagnostics: "nanBuilders.copyDiagnostics",
+  showAuditEvents: "nanBuilders.showAuditEvents",
   exportDiagnosticsBundle: "nanBuilders.exportDiagnosticsBundle",
   exportConversation: "nanBuilders.exportConversation",
   exportConversationHtml: "nanBuilders.exportConversationHtml",

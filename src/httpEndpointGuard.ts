@@ -1,4 +1,5 @@
 import { isIP } from "node:net";
+import { recordAuditEvent } from "./auditEvents";
 
 function parseIpv6Section(section: string): number[] | undefined {
   if (!section) {
@@ -46,6 +47,7 @@ export class HttpEndpointGuard implements HttpEndpointAuthorizer {
     if (signal?.aborted) {
       throw requestAborted();
     }
+        recordAuditEvent(approved ? "mcp.consent.granted" : "mcp.consent.denied");
     if (!approved) {
       this.denied.add(endpoint);
       throw new HttpEndpointConsentDeniedError();
