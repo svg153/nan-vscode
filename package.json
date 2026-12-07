@@ -78,6 +78,48 @@
         }
       }
     ],
+    "walkthroughs": [
+      {
+        "id": "nanBuilders.getStarted",
+        "title": "Get Started with NaN Builders",
+        "description": "Learn how to configure your API key and start using AI models",
+        "steps": [
+          {
+            "id": "configureApiKey",
+            "title": "Set your API key",
+            "description": "Store your NaN Builders API key securely using the Manage Provider command",
+            "media": {
+              "markdown": "walkthrough/getstarted.md#2-configure-your-api-key"
+            },
+            "completionEvents": [
+              "onCommand:nanBuilders.manage"
+            ]
+          },
+          {
+            "id": "chooseModel",
+            "title": "Choose a chat model",
+            "description": "Select a NaN Builders model in the Chat view",
+            "media": {
+              "markdown": "walkthrough/getstarted.md#3-choose-a-chat-model"
+            },
+            "completionEvents": [
+              "onView:workbench.view.chat.sessions"
+            ]
+          },
+          {
+            "id": "checkStatus",
+            "title": "Monitor your usage",
+            "description": "Open the status bar or diagnostics to see your current usage",
+            "media": {
+              "markdown": "walkthrough/getstarted.md#5-monitor-status"
+            },
+            "completionEvents": [
+              "onCommand:nanBuilders.showDiagnostics"
+            ]
+          }
+        ]
+      }
+    ],
     "commands": [
       {
         "command": "nanBuilders.manage",
