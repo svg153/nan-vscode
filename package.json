@@ -51,7 +51,8 @@
     "onCommand:nanBuilders.setCompletionModel",
         "onCommand:nanBuilders.switchProfile",
         "onCommand:nanBuilders.exportConversation",
-        "onCommand:nanBuilders.exportConversationHtml"
+        "onCommand:nanBuilders.exportConversationHtml",
+        "onCommand:nanBuilders.exportConversationJsonl"
   ],
   "main": "./out/src/extension.js",
   "contributes": {
@@ -193,6 +194,11 @@
         "command": "nanBuilders.exportConversationHtml",
         "category": "NaN Builders",
         "title": "Export Conversation as HTML"
+      },
+      {
+        "command": "nanBuilders.exportConversationJsonl",
+        "category": "NaN Builders",
+        "title": "Export Conversation as JSON Lines"
       }
     ],
     "configuration": {

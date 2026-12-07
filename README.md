@@ -259,11 +259,26 @@ Requests are queued per API key. NaN serves at most 7 concurrent requests per ke
 
 ### Conversation export and retention
 
-**NaN Builders: Export Conversation** saves the most recent chat as Markdown, and **NaN Builders: Export Conversation as HTML** saves it as a single self-contained `.html` file with embedded styles (no external resources; opens in any local browser). Both formats redact sensitive data before writing. Recording is controlled by `nanBuilders.recordConversations` (default `true`): with the setting on, each completed chat replaces the previous snapshot; with it off, nothing is recorded and the command reports that there is nothing to export. Retention is deliberately minimal — the snapshot lives only in the extension's memory, never in logs, extension storage, or on disk; only the text of user and assistant messages is kept (tool calls and results are not), sensitive-looking strings such as API keys and tokens are redacted on export, a newer chat replaces the snapshot, and disposing the extension clears it. Export writes the file only when you confirm the save dialog.
+**NaN Builders: Export Conversation** saves the most recent chat as Markdown, **NaN Builders: Export Conversation as HTML** saves it as a single self-contained `.html` file with embedded styles (no external resources; opens in any local browser), and **NaN Builders: Export Conversation as JSON Lines** saves one JSON object per turn for tooling (see [JSON Lines schema](#json-lines-schema)). All three formats redact sensitive data before writing. Recording is controlled by `nanBuilders.recordConversations` (default `true`): with the setting on, each completed chat replaces the previous snapshot; with it off, nothing is recorded and the command reports that there is nothing to export. Retention is deliberately minimal — the snapshot lives only in the extension's memory, never in logs, extension storage, or on disk; only the text of user and assistant messages is kept (tool calls and results are not), sensitive-looking strings such as API keys and tokens are redacted on export, a newer chat replaces the snapshot, and disposing the extension clears it. Export writes the file only when you confirm the save dialog.
+
+#### JSON Lines schema
+
+`NaN Builders: Export Conversation as JSON Lines` writes one `.jsonl` file: one record per turn, no trailing blank line, and each line parses on its own (`JSON.stringify` escapes newlines, so a multi-line message stays on one line).
+
+| Field | Type | Present | Meaning |
+|-------|------|---------|---------|
+| `role` | `"user"` \| `"assistant"` | always | Who produced the turn. |
+| `model` | string | always | Model id of the conversation, redacted. |
+| `at` | string | always | ISO timestamp of the turn; falls back to the snapshot export timestamp when the turn has none. |
+| `promptTokens` | number | when known | Prompt tokens attributed to the turn; omitted rather than emitted as `null` when absent, negative or non-finite. |
+| `completionTokens` | number | when known | Completion tokens, same omission rule. |
+| `text` | string | always | Turn content, redacted with the same pipeline as the rendered exports. |
+
+An empty conversation produces an empty file. The format is intentionally append-friendly and readable by `ccusage`-style analyzers; there is no importer yet.
 
 #### What gets redacted
 
-Both export commands run the same redactor before writing. The shapes it covers:
+All three export commands run the same redactor before writing. The shapes it covers:
 
 | Shape | Example | Written as |
 |-------|---------|------------|

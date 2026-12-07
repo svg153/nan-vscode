@@ -14,6 +14,7 @@ import { ModelStatusBar } from "./modelStatusBar";
 import { NanChatModelProvider, ModelDiscoveryError } from "./provider";
 import {
   HTML_EXPORT,
+  JSONL_EXPORT,
   MARKDOWN_EXPORT,
   exportConversation,
   type ConversationExportHost,
@@ -470,6 +471,9 @@ export function activate(context: vscode.ExtensionContext): {
           ),
           vscode.commands.registerCommand(PUBLIC_COMMANDS.exportConversationHtml, () =>
             exportConversation(exportHost(provider), HTML_EXPORT),
+          ),
+          vscode.commands.registerCommand(PUBLIC_COMMANDS.exportConversationJsonl, () =>
+            exportConversation(exportHost(provider), JSONL_EXPORT),
           ),
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration("nanBuilders")) {
