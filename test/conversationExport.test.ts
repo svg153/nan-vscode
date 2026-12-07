@@ -5,6 +5,7 @@ import {
   ConversationSnapshot,
   DEFAULT_RECORD_CONVERSATIONS,
   formatConversationHtml,
+  formatConversationJsonl,
   formatConversationMarkdown,
   RECORD_CONVERSATIONS_SETTING,
   redactSensitive,
@@ -18,6 +19,67 @@ const TIMESTAMP = "2025-06-15T12:00:00.000Z";
 function makeSnapshot(turns: ConversationTurn[]): ConversationSnapshot {
   return { modelId: MODEL_ID, timestamp: TIMESTAMP, turns };
 }
+
+test("JSONL export emits one parseable record per turn (#556)", () => {
+  const snapshot = makeSnapshot([
+    { role: "user", text: "first line\nsecond line" },
+    { role: "assistant", text: "reply" },
+  ]);
+
+  const lines = formatConversationJsonl(snapshot).split("\n");
+  assert.equal(lines.length, 2, "a multi-line message must not add a record");
+  const records = lines.map((line) => JSON.parse(line) as Record<string, unknown>);
+  assert.deepEqual(
+    records.map((record) => record.role),
+    ["user", "assistant"],
+  );
+  assert.equal(records[0]?.text, "first line\nsecond line");
+  assert.equal(records[0]?.model, MODEL_ID);
+  // Falls back to the snapshot timestamp when the turn has none.
+  assert.equal(records[0]?.at, TIMESTAMP);
+  // Token counts are omitted rather than emitted as undefined/null.
+  assert.equal("promptTokens" in records[0]!, false);
+});
+
+test("JSONL export includes usable token counts and per-turn timestamps (#556)", () => {
+  const snapshot = makeSnapshot([
+    { role: "assistant", text: "hi", at: "2025-06-15T12:00:05.000Z", promptTokens: 12, completionTokens: 3 },
+    { role: "assistant", text: "bad", promptTokens: -1, completionTokens: Number.NaN },
+  ]);
+
+  const records = formatConversationJsonl(snapshot)
+    .split("\n")
+    .map((line) => JSON.parse(line) as Record<string, unknown>);
+  assert.equal(records[0]?.promptTokens, 12);
+  assert.equal(records[0]?.completionTokens, 3);
+  assert.equal(records[0]?.at, "2025-06-15T12:00:05.000Z");
+  assert.equal("promptTokens" in records[1]!, false);
+  assert.equal("completionTokens" in records[1]!, false);
+});
+
+test("JSONL export redacts secrets exactly like the Markdown surface (#556)", () => {
+  const secret = "sk-" + "a".repeat(48);
+  const snapshot = makeSnapshot([
+    { role: "user", text: `here is my key ${secret} please use it` },
+    { role: "assistant", text: 'password = "hunter2 with space"' },
+  ]);
+
+  const jsonl = formatConversationJsonl(snapshot);
+  const markdown = formatConversationMarkdown(snapshot);
+  assert.equal(jsonl.includes(secret), false);
+  assert.equal(jsonl.includes("hunter2"), false);
+  // Same redaction pipeline: whatever the Markdown redacts, the JSONL redacts too.
+  assert.equal(markdown.includes(secret), false);
+  for (const line of jsonl.split("\n")) {
+    assert.doesNotThrow(() => JSON.parse(line));
+  }
+  const first = JSON.parse(jsonl.split("\n")[0]!) as { text: string };
+  assert.match(first.text, /\[REDACTED/);
+});
+
+test("JSONL export of an empty conversation is an empty file (#556)", () => {
+  assert.equal(formatConversationJsonl(makeSnapshot([])), "");
+});
 
 test("redactSensitive removes OpenAI-style keys", () => {
   const input = "My key is sk-proj-abc12345678901234567890abcdefghij";

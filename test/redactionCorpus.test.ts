@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import test from "node:test";
-import { redactSensitive } from "../src/conversationExport";
+import { formatConversationJsonl, redactSensitive } from "../src/conversationExport";
 
 interface CorpusRow {
   id: string;
@@ -82,8 +82,38 @@ test("URL corpus redacts every credential and mangles no benign line", () => {
   );
 });
 
-test("a benign line that starts being mangled fails the budget", () => {
-  const fixture: CorpusRow[] = [{ id: "b1", text: "Latency token: 500ms", class: "benign" }];
+test("the JSONL surface redacts the same corpus rows as the prose surface (#556)", () => {
+  const rows = [...corpus.prose, ...corpus.url];
+  const snapshot = {
+    modelId: "nan/test-model",
+    timestamp: "2025-06-15T12:00:00.000Z",
+    turns: rows.map((row) => ({ role: "user" as const, text: row.text })),
+  };
+
+  const lines = formatConversationJsonl(snapshot).split("\n");
+  assert.equal(lines.length, rows.length, "one JSONL record per corpus row");
+
+  // Compare against the prose classifier: the JSONL surface must not be weaker.
+  const { falseNegatives } = evaluate(rows);
+  const expectedRedacted = new Set(falseNegatives.map((entry) => entry.slice(0, entry.indexOf(":"))));
+
+  rows.forEach((row, index) => {
+    const record = JSON.parse(lines[index]!) as { text: string };
+    assert.doesNotThrow(() => JSON.parse(lines[index]!));
+    if (row.class === "secret" && !expectedRedacted.has(row.id)) {
+      assert.ok(
+        record.text !== row.text && record.text.includes("[REDACTED"),
+        `${row.id} leaked into the JSONL surface: ${record.text}`,
+      );
+    }
+    if (row.class === "benign") {
+      // JSON encoding must be lossless: a benign line is unchanged after decoding.
+      assert.equal(record.text, redactSensitive(row.text), `${row.id} changed on the JSONL surface`);
+    }
+  });
+});
+
+test("a benign line that starts being mangled fails the budget", () => {  const fixture: CorpusRow[] = [{ id: "b1", text: "Latency token: 500ms", class: "benign" }];
 
   // Sanity check on the classifier: it flags a changed benign line.
   const { falsePositives } = evaluate([{ ...fixture[0], text: "password = hunter2" }]);

@@ -21,6 +21,7 @@ export const PUBLIC_COMMANDS = {
   exportDiagnosticsBundle: "nanBuilders.exportDiagnosticsBundle",
   exportConversation: "nanBuilders.exportConversation",
   exportConversationHtml: "nanBuilders.exportConversationHtml",
+  exportConversationJsonl: "nanBuilders.exportConversationJsonl",
 } as const;
 export const DEFAULT_API_BASE_URL = "https://api.nan.builders/v1";
 export const NAN_DASHBOARD_URL = "https://cloud.nan.builders";

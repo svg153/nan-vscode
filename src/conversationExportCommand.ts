@@ -1,6 +1,7 @@
 import type * as vscode from "vscode";
 import {
   formatConversationHtml,
+  formatConversationJsonl,
   formatConversationMarkdown,
   redactSensitive,
   type ConversationSnapshot,
@@ -51,6 +52,15 @@ export const HTML_EXPORT: ConversationExportFormat = {
   filterName: "HTML",
   saveLabel: "Export",
   format: formatConversationHtml,
+  now: Date.now,
+};
+
+/** Structured sidecar for tooling (#556); same redaction as the rendered exports. */
+export const JSONL_EXPORT: ConversationExportFormat = {
+  extension: "jsonl",
+  filterName: "JSON Lines",
+  saveLabel: "Export",
+  format: formatConversationJsonl,
   now: Date.now,
 };
 

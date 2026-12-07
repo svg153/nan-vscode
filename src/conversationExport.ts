@@ -24,6 +24,12 @@ export function resolveRecordingEnabled(value: unknown): boolean {
 export interface ConversationTurn {
   role: "user" | "assistant";
   text: string;
+  /** ISO timestamp of the turn; falls back to the snapshot timestamp (#556). */
+  at?: string;
+  /** Prompt tokens attributed to this turn, when the caller knows them (#556). */
+  promptTokens?: number;
+  /** Completion tokens attributed to this turn, when the caller knows them (#556). */
+  completionTokens?: number;
 }
 
 export interface ConversationSnapshot {
@@ -253,8 +259,56 @@ export function formatConversationMarkdown(snapshot: ConversationSnapshot): stri
   return lines.join("\n");
 }
 
-/** Escapes HTML special characters so conversation content can never inject markup (#471). */
-function escapeHtml(text: string): string {
+/** One JSONL record per turn — the interchange format analyzers and a future re-import read (#556). */
+export interface ConversationJsonlRecord {
+  role: ConversationTurn["role"];
+  model: string;
+  at: string;
+  promptTokens?: number;
+  completionTokens?: number;
+  text: string;
+}
+
+/** Token counts are optional metadata, so only finite non-negative values are emitted. */
+function usableTokenCount(value: number | undefined): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+
+/**
+ * Structured records with the same redaction guarantees as the Markdown and
+ * HTML exports. `model` and `text` both go through `redactSensitive` so a
+ * secret pasted into a chat cannot reach a log pipeline (#556).
+ */
+export function conversationJsonlRecords(snapshot: ConversationSnapshot): ConversationJsonlRecord[] {
+  return snapshot.turns.map((turn) => {
+    const record: ConversationJsonlRecord = {
+      role: turn.role,
+      model: redactSensitive(snapshot.modelId),
+      at: turn.at ?? snapshot.timestamp,
+      text: redactSensitive(turn.text),
+    };
+    if (usableTokenCount(turn.promptTokens)) {
+      record.promptTokens = turn.promptTokens;
+    }
+    if (usableTokenCount(turn.completionTokens)) {
+      record.completionTokens = turn.completionTokens;
+    }
+    return record;
+  });
+}
+
+/**
+ * Formats a conversation snapshot as JSON Lines: one record per turn, no
+ * trailing blank line. `JSON.stringify` escapes newlines, so a multi-line
+ * message stays on a single line and every line parses on its own (#556).
+ */
+export function formatConversationJsonl(snapshot: ConversationSnapshot): string {
+  return conversationJsonlRecords(snapshot)
+    .map((record) => JSON.stringify(record))
+    .join("\n");
+}
+
+/** Escapes HTML special characters so conversation content can never inject markup (#471). */function escapeHtml(text: string): string {
   return text
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
