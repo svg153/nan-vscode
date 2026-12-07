@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { PUBLIC_COMMANDS } from "./constants";
 import { getKnownModel } from "./modelCatalog";
 import type { OpenAIUsage } from "./openai/types";
 import { compact, formatPercent } from "./usagePresentation";
@@ -60,6 +61,8 @@ export function formatModelStatusBar(input: ModelStatusInput): string {
  * window restart. Without an initial model it stays hidden until a request
  * reveals the active one.
  */
+export const MODEL_STATUS_BAR_TOOLTIP_HINT = "Click for credit, quota and local usage details.";
+
 export class ModelStatusBar implements vscode.Disposable {
   private readonly item: vscode.StatusBarItem;
   private model: string | undefined;
@@ -69,7 +72,9 @@ export class ModelStatusBar implements vscode.Disposable {
   constructor(initialModel?: string) {
     // Right alignment, priority 49: immediately left of the credits item (50).
     this.item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 49);
-    this.item.command = "nanBuilders.showUsage";
+    // Drive the click target from the constant, so a rename cannot silently
+    // break it (#552).
+    this.item.command = PUBLIC_COMMANDS.showUsage;
     this.model = initialModel?.trim() || undefined;
     if (this.model) {
       this.render();
@@ -97,10 +102,16 @@ export class ModelStatusBar implements vscode.Disposable {
       usedTokens: this.usedTokens,
       contextWindow,
     });
-    this.item.tooltip =
+    // Markdown like the credits tooltip, and it names what a click does (#552).
+    const tooltip = new vscode.MarkdownString();
+    tooltip.supportThemeIcons = true;
+    tooltip.appendMarkdown(
       this.usedTokens !== undefined && contextWindow !== undefined
-        ? `Model ${this.model}: ${this.usedTokens} tokens reported by the last request of a ${contextWindow}-token context window.`
-        : `Model ${this.model}`;
+        ? `**Model** \`${this.model}\`\n\n${this.usedTokens.toLocaleString()} tokens reported by its last request of a ${contextWindow.toLocaleString()}-token context window.`
+        : `**Model** \`${this.model}\``,
+    );
+    tooltip.appendMarkdown(`\n\n_${MODEL_STATUS_BAR_TOOLTIP_HINT}_`);
+    this.item.tooltip = tooltip;
     this.item.show();
   }
 

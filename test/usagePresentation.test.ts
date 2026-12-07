@@ -75,7 +75,7 @@ const quotaItems: readonly QuotaSummaryItem[] = [
 ];
 
 test("status bar shows the documented initial state for an empty history", () => {
-  assert.equal(statusBarText(undefined, 0), "$(sparkle) NaN");
+  assert.equal(statusBarText(undefined, 0), "$(graph) NaN");
 });
 
 test("status bar shows the compact local total when no account snapshot exists", () => {
@@ -91,13 +91,13 @@ test("status bar prefers the plan-credit percentage when available", () => {
 test("status bar replaces the percentage with a frozen warning when the credit pool is frozen", () => {
   assert.equal(statusBarText(42, 1_500, true), "$(warning) NaN frozen");
   // No credit headline means nothing to freeze: keep the local-total fallbacks.
-  assert.equal(statusBarText(undefined, 0, true), "$(sparkle) NaN");
+  assert.equal(statusBarText(undefined, 0, true), "$(graph) NaN");
 });
 
 test("status bar appends the active profile only when the caller supplies one", () => {
   assert.equal(statusBarText(42, 1_500, false, false, "work"), "$(graph) NaN 42% · work");
   assert.equal(statusBarText(undefined, 1_500, false, false, "work"), "$(graph) NaN 1.5K · work");
-  assert.equal(statusBarText(undefined, 0, false, false, "work"), "$(sparkle) NaN · work");
+  assert.equal(statusBarText(undefined, 0, false, false, "work"), "$(graph) NaN · work");
   assert.equal(statusBarText(42, 1_500, true, false, "work"), "$(warning) NaN frozen · work");
   assert.equal(statusBarText(42, 1_500, false, false, "  "), "$(graph) NaN 42%");
   assert.equal(statusBarText(42, 1_500), "$(graph) NaN 42%");
