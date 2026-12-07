@@ -23,6 +23,7 @@ export class UsageTracker implements vscode.Disposable {
   private history: DailyUsage[];
   private persistQueue = Promise.resolve(true);
   private persistTimer?: ReturnType<typeof setTimeout>;
+  private persistDirty = false;
 
   constructor(
     private readonly storage: vscode.Memento,
@@ -48,7 +49,7 @@ export class UsageTracker implements vscode.Disposable {
     this.modelUsage.set(modelId, model);
     this.history = addUsage(this.history, modelId, usage);
     this.render();
-    this.schedulePersist();
+    await this.schedulePersist();
   }
 
   async clearHistory(): Promise<boolean> {
@@ -194,18 +195,28 @@ export class UsageTracker implements vscode.Disposable {
     return md;
   }
 
-  private schedulePersist(): void {
+  private schedulePersist(): Promise<boolean> {
     if (this.persistTimer !== undefined) {
-      return;
+      this.persistDirty = true;
+      return Promise.resolve(true);
     }
+    // Leading write: the first request of a burst is persisted before `record`
+    // resolves, so callers (and the insiders integration test) can read the
+    // history immediately; the rest of the burst costs at most one more write.
+    const written = this.persist();
     this.persistTimer = setTimeout(() => {
       this.persistTimer = undefined;
-      void this.persist();
+      if (this.persistDirty) {
+        this.persistDirty = false;
+        void this.schedulePersist();
+      }
     }, PERSIST_DEBOUNCE_MS);
     (this.persistTimer as { unref?: () => void }).unref?.();
+    return written;
   }
 
   private cancelScheduledPersist(): void {
+    this.persistDirty = false;
     if (this.persistTimer !== undefined) {
       clearTimeout(this.persistTimer);
       this.persistTimer = undefined;

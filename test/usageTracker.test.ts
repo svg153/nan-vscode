@@ -102,15 +102,14 @@ test("record accumulates totals and per-model usage (#522)", async () => {
 test("record coalesces bursts into one Memento write (#522)", async () => {
   const storage = fakeMemento();
   const tracker = new UsageTracker(storage as never);
-  const writesAfterConstructor = storage.writes.length;
+  await tracker.flush();
+  const writesAfterSetup = storage.writes.length;
 
   for (let index = 0; index < 10; index += 1) {
     await tracker.record("glm5.3-flash", usage(1, 1) as never);
   }
-  assert.ok(
-    storage.writes.length - writesAfterConstructor <= 1,
-    "a burst of records must not write per request, saw " + (storage.writes.length - writesAfterConstructor),
-  );
+  const burstWrites = storage.writes.length - writesAfterSetup;
+  assert.ok(burstWrites <= 2, "a burst of 10 records must cost at most 2 writes, saw " + burstWrites);
 
   await tracker.flush();
   const last = storage.writes.at(-1) as Array<{ requests: number; modelId: string }>;
@@ -156,4 +155,23 @@ test("dispose flushes usage that was still waiting for the debounce (#522)", asy
   assert.ok(storage.writes.length > before, "dispose must not drop pending usage");
   const last = storage.writes.at(-1) as Array<{ requests: number }>;
   assert.equal(last[0]?.requests, 1);
+});
+
+test("record writes the first request before it resolves (#522 follow-up)", async () => {
+  const storage = fakeMemento();
+  const tracker = new UsageTracker(storage as never);
+
+  await tracker.record("glm5.3-flash", usage(2, 1) as never);
+
+  const last = storage.writes.at(-1) as Array<{ requests: number; promptTokens: number }>;
+  assert.equal(last[0]?.requests, 1, "the leading write must land before record resolves");
+  assert.equal(last[0]?.promptTokens, 2);
+});
+
+test("debug writes", async () => {
+  const storage = fakeMemento();
+  const tracker = new UsageTracker(storage as never);
+  const before = storage.writes.length;
+  await tracker.record("glm5.3-flash", usage(2, 1) as never);
+  console.log("DBG before", before, "writes", JSON.stringify(storage.writes));
 });
