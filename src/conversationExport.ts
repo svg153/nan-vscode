@@ -95,6 +95,13 @@ export function redactSensitive(text: string): string {
   redacted = redacted.replace(/\bgithub_pat_[A-Za-z0-9_]{20,}\b/g, "[REDACTED_TOKEN]");
   // GitLab personal access tokens
   redacted = redacted.replace(/\bglpat-[A-Za-z0-9_-]{20,}\b/g, "[REDACTED_TOKEN]");
+  // Slack tokens (#548): xoxb/xoxp/xoxa/xoxr/xoxs with hyphen-separated
+  // segments. Every segment is shorter than the generic 40-char rule, so a
+  // bare pasted token needs its own context-free pattern.
+  redacted = redacted.replace(/\bxox[baprs]-[A-Za-z0-9-]{10,}/g, "[REDACTED_TOKEN]");
+  // Google API keys (#548): "AIza" plus 35 chars is 39 total, one under the
+  // generic 40-char rule, so they also need an explicit pattern.
+  redacted = redacted.replace(/\bAIza[A-Za-z0-9_-]{30,}/g, "[REDACTED_TOKEN]");
   // JWTs: eyJ<header>.<payload>.<signature> (three dot-separated segments)
   redacted = redacted.replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, "[REDACTED_TOKEN]");
   // Azure storage connection strings (#396): redact the whole string, including
