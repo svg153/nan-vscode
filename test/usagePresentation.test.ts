@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import test from "node:test";
 import type { AccountUsageSnapshot } from "../src/accountUsage";
+import {
+  DEFAULT_EXTENSION_ID,
+  GETTING_STARTED_WALKTHROUGH,
+  UNCONFIGURED_STATUS_TEXT,
+  walkthroughTarget,
+} from "../src/constants";
 import type { QuotaSummaryItem } from "../src/quotaCatalog";
 import type { UsageCredits, UsageReport } from "../src/usageApi";
 import { normalizeHistory } from "../src/usageHistory";
@@ -81,6 +89,40 @@ test("status bar shows the documented initial state for an empty history", () =>
 test("status bar shows the compact local total when no account snapshot exists", () => {
   assert.equal(statusBarText(undefined, 1_500), "$(graph) NaN 1.5K");
   assert.equal(statusBarText(undefined, 12_000), "$(graph) NaN 12K");
+});
+
+test("status bar names the missing setup instead of a bare NaN (#548)", () => {
+  // Without a stored key every other signal is absent, so the bar must say why.
+  assert.equal(statusBarText(undefined, 0, false, false, undefined, false), UNCONFIGURED_STATUS_TEXT);
+  assert.equal(statusBarText(42, 1_500, false, false, undefined, false), UNCONFIGURED_STATUS_TEXT);
+  assert.match(statusBarText(undefined, 0, false, false, undefined, false), /not set up/);
+  // A configured key keeps the previous labels.
+  assert.equal(statusBarText(undefined, 0, false, false, undefined, true), "$(graph) NaN");
+});
+
+test("walkthrough target is the qualified id VS Code resolves", () => {
+  assert.equal(
+    walkthroughTarget("svg153.nan-builders-vscode"),
+    "svg153.nan-builders-vscode#nanBuilders.getStarted",
+  );
+});
+
+test("walkthrough constants match package.json so the links cannot drift", () => {
+  const root = resolve(__dirname, "../..");
+  const manifest = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8")) as {
+    publisher: string;
+    name: string;
+    contributes: { walkthroughs: { id: string; steps: { media?: { markdown?: string } }[] }[] };
+  };
+  assert.equal(`${manifest.publisher}.${manifest.name}`, DEFAULT_EXTENSION_ID);
+  assert.equal(manifest.contributes.walkthroughs[0]?.id, GETTING_STARTED_WALKTHROUGH);
+  // Every step must point at a real markdown file, otherwise the walkthrough renders empty.
+  for (const step of manifest.contributes.walkthroughs[0]!.steps) {
+    const markdown = step.media?.markdown;
+    assert.ok(markdown, "walkthrough step is missing media.markdown");
+    const file = markdown.split("#")[0]!;
+    assert.ok(existsSync(resolve(root, file)), `walkthrough media file is missing: ${file}`);
+  }
 });
 
 test("status bar prefers the plan-credit percentage when available", () => {

@@ -1,3 +1,29 @@
+/**
+ * Contributed walkthrough id. Must stay equal to `contributes.walkthroughs[0].id`
+ * in package.json; test/walkthrough.test.ts fails otherwise.
+ */
+export const GETTING_STARTED_WALKTHROUGH = "nanBuilders.getStarted";
+
+/** `publisher.name`, only used when the extension is missing from the registry. */
+export const DEFAULT_EXTENSION_ID = "svg153.nan-builders-vscode";
+
+/** Action offered by the no-key warnings so a first run has somewhere to go (#548). */
+export const OPEN_WALKTHROUGH_ACTION = "Get Started";
+
+/**
+ * Status-bar text while no API key is stored. A bare `NaN` reads as a broken
+ * number rather than "setup required", so the unconfigured state names the
+ * problem instead (#548).
+ */
+export const UNCONFIGURED_STATUS_TEXT = "$(warning) NaN not set up";
+
+/**
+ * `workbench.action.openWalkthrough` resolves `<extension id>#<walkthrough id>`.
+ * A bare walkthrough id does not resolve, so the extension id is required.
+ */
+export function walkthroughTarget(extensionId: string): string {
+  return `${extensionId}#${GETTING_STARTED_WALKTHROUGH}`;
+}
 export const PROVIDER_VENDOR = "nan-builders";
 export const SECRET_API_KEY = "nanBuilders.apiKey";
 /**

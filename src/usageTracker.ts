@@ -28,6 +28,8 @@ export class UsageTracker implements vscode.Disposable {
   private persistQueue = Promise.resolve(true);
   private persistTimer?: ReturnType<typeof setTimeout>;
   private persistDirty = false;
+  /** False only while no API key is stored, so the bar can say "not set up" (#548). */
+  private configured = true;
 
   constructor(
     private readonly storage: vscode.Memento,
@@ -168,6 +170,18 @@ export class UsageTracker implements vscode.Disposable {
     this.item.dispose();
   }
 
+  /**
+   * Records whether an API key is stored. Callers refresh this after every
+   * credential change so the bar stops drawing a bare `NaN` before setup (#548).
+   */
+  setConfigured(configured: boolean): void {
+    if (this.configured === configured) {
+      return;
+    }
+    this.configured = configured;
+    this.render();
+  }
+
   private render(): void {
     const headline = this.accountHeadlinePercent();
     const localTotal = this.promptTokens + this.completionTokens;
@@ -180,6 +194,7 @@ export class UsageTracker implements vscode.Disposable {
       frozen,
       low,
       statusBarProfileLabel(profiles, this.activeProfileSetting()),
+      this.configured,
     );
     this.item.backgroundColor = low ? new vscode.ThemeColor("statusBarItem.warningBackground") : undefined;
     this.item.tooltip = this.buildTooltip(activeProfileName(profiles, this.activeProfileSetting()));

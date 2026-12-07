@@ -1,5 +1,5 @@
 import { accountModelRows, windowCredits, windowCreditsPartial, type AccountUsageError, type AccountUsageSnapshot } from "./accountUsage";
-import { NAN_API_KEYS_URL, NAN_BILLING_URL, NAN_MODELS_DOCS_URL, NAN_TOKEN_PRICING_URL } from "./constants";
+import { NAN_API_KEYS_URL, NAN_BILLING_URL, NAN_MODELS_DOCS_URL, NAN_TOKEN_PRICING_URL, UNCONFIGURED_STATUS_TEXT } from "./constants";
 import type { QuotaSummaryItem } from "./quotaCatalog";
 import { sanitizeUpstreamText } from "./text";
 import {
@@ -161,6 +161,9 @@ export function escapeMarkdown(text: string): string {
  * `profileName` is appended only when the caller decided it is worth showing
  * (more than one profile configured), so the single-profile and shared-key
  * cases keep the shortest label.
+ *
+ * `configured` is false only when no API key is stored; the bar then says so
+ * instead of drawing a bare `NaN` that looks like a bug (#548).
  */
 export function statusBarText(
   headlinePercent: number | undefined,
@@ -168,9 +171,13 @@ export function statusBarText(
   frozen = false,
   lowCredits = false,
   profileName?: string,
+  configured = true,
 ): string {
   const profile = profileName?.trim();
   const suffix = profile ? ` \u00b7 ${profile}` : "";
+  if (!configured) {
+    return `${UNCONFIGURED_STATUS_TEXT}${suffix}`;
+  }
   if (headlinePercent !== undefined && frozen) {
     return `$(warning) NaN frozen${suffix}`;
   }
