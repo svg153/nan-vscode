@@ -1,0 +1,50 @@
+name: Scorecard supply-chain security
+
+# OpenSSF Scorecard posture gate: audits repo hygiene (branch protection,
+# token permissions, maintained status, etc.) on a weekly schedule and uploads
+# the SARIF results to the Security tab (code scanning). Complements — does not
+# duplicate — dependency-review.yml, which gates individual PR advisories.
+
+on:
+  schedule:
+    # Weekly, Monday 05:30 UTC (off-peak, avoids the top-of-hour rush).
+    - cron: "30 5 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  analysis:
+    name: Scorecard analysis
+    runs-on: ubuntu-latest
+    permissions:
+      # Needed to upload SARIF results to code scanning (Security tab).
+      security-events: write
+      # Scorecard reads workflow files and repo contents to score them.
+      contents: read
+      actions: read
+      # Enables publishing results via Sigstore (official OSSF pattern).
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run Scorecard analysis
+        uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+        with:
+          results_file: results.sarif
+          results_format: sarif
+          # Publishes the score to api.scorecard.dev (badge + REST API). This is
+          # NOT a code-scanning upload: the Security tab is fed by upload-sarif
+          # below, so both steps are needed and neither one duplicates the other.
+          publish_results: true
+
+      - name: Upload SARIF to code scanning
+        # The results file is written before publishing to the Scorecard API, so
+        # run even when that publish fails and only annotates a warning.
+        if: ${{ always() }}
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: results.sarif
