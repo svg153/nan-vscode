@@ -4,6 +4,7 @@ import {
   MAX_RETRY_DELAY_MS,
   resolveMaxRetries,
   retryDelayMs,
+  runWithRetries,
   waitForRetry,
 } from "../src/retry";
 
@@ -127,4 +128,117 @@ test("resolveMaxRetries clamps to [0, MAX_RETRIES_LIMIT]", () => {
 test("resolveMaxRetries floors fractional values", () => {
   assert.equal(resolveMaxRetries(2.7), 2);
   assert.equal(resolveMaxRetries(0.9), 0);
+});
+function attemptResult<T>(value?: T, error?: unknown) {
+  return error === undefined ? { value: value as T } : { error };
+}
+
+test("runWithRetries stops at maxRetries + 1 attempts and keeps the last error (#577)", async () => {
+  const attempts: number[] = [];
+  const waits: number[] = [];
+  const failure = Object.assign(new Error("gateway"), { status: 503 });
+
+  await assert.rejects(
+    () =>
+      runWithRetries({
+        maxRetries: 2,
+        attempt: (index) => {
+          attempts.push(index);
+          return Promise.resolve(attemptResult<never>(undefined, failure));
+        },
+        classify: () => ({ code: "gateway_error", retryable: true }) as never,
+        isCancelled: () => false,
+        delayFor: () => 1,
+        wait: (ms) => {
+          waits.push(ms);
+          return Promise.resolve();
+        },
+      }),
+    (error) => {
+      assert.equal(error, failure, "the last failure propagates unchanged");
+      return true;
+    },
+  );
+  assert.deepEqual(attempts, [0, 1, 2]);
+  assert.deepEqual(waits, [1, 1], "one wait before each retry, none after the last");
+});
+
+test("runWithRetries does not retry a non-retryable failure (#577)", async () => {
+  const attempts: number[] = [];
+
+  await assert.rejects(() =>
+    runWithRetries({
+      maxRetries: 5,
+      attempt: (index) => {
+        attempts.push(index);
+        return Promise.resolve(attemptResult<never>(undefined, new Error("400")));
+      },
+      classify: () => undefined,
+      isCancelled: () => false,
+      delayFor: () => {
+        throw new Error("must not be reached");
+      },
+      wait: () => Promise.resolve(),
+    }),
+  );
+  assert.deepEqual(attempts, [0], "exactly one attempt");
+});
+
+test("runWithRetries stops when the caller cancelled (#577)", async () => {
+  const attempts: number[] = [];
+  let cancelled = false;
+
+  await assert.rejects(() =>
+    runWithRetries({
+      maxRetries: 3,
+      attempt: (index) => {
+        attempts.push(index);
+        cancelled = true;
+        return Promise.resolve(attemptResult<never>(undefined, new Error("500")));
+      },
+      classify: () => ({ code: "gateway_error", retryable: true }) as never,
+      isCancelled: () => cancelled,
+      delayFor: () => 0,
+      wait: () => Promise.resolve(),
+    }),
+  );
+  assert.deepEqual(attempts, [0]);
+});
+
+test("runWithRetries returns the first success and never waits (#577)", async () => {
+  let waited = false;
+  const value = await runWithRetries({
+    maxRetries: 2,
+    attempt: (index) => Promise.resolve(attemptResult(`ok-${index}`)),
+    classify: () => undefined,
+    isCancelled: () => false,
+    delayFor: () => 0,
+    wait: () => {
+      waited = true;
+      return Promise.resolve();
+    },
+  });
+
+  assert.equal(value, "ok-0");
+  assert.equal(waited, false);
+});
+
+test("runWithRetries reports each retry with its delay (#577)", async () => {
+  const reported: number[] = [];
+  await runWithRetries({
+    maxRetries: 1,
+    attempt: (index) =>
+      index === 0
+        ? Promise.resolve(attemptResult<never>(undefined, new Error("500")))
+        : Promise.resolve(attemptResult("done")),
+    classify: () => ({ code: "gateway_error", retryable: true }) as never,
+    isCancelled: () => false,
+    delayFor: () => 42,
+    wait: () => Promise.resolve(),
+    onRetry: (_index, delayMs) => {
+      reported.push(delayMs);
+    },
+  });
+
+  assert.deepEqual(reported, [42]);
 });
