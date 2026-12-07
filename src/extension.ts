@@ -2,7 +2,7 @@ import * as vscode from "vscode";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { NAN_DASHBOARD_URL, NAN_DOCS_URL, PROVIDER_VENDOR, PUBLIC_COMMANDS, SECRET_API_KEY, DEFAULT_API_BASE_URL, OPEN_WALKTHROUGH_ACTION } from "./constants";
+import { NAN_DASHBOARD_URL, NAN_DOCS_URL, PROVIDER_VENDOR, PUBLIC_COMMANDS, RETRY_ACTION, SECRET_API_KEY, DEFAULT_API_BASE_URL, OPEN_WALKTHROUGH_ACTION } from "./constants";
 import { configureDiagnosticFile, diagnostic, flushDiagnostics } from "./diagnostics";
 import {
   confirmDestructive,
@@ -10,7 +10,7 @@ import {
   describeClearKeyPrompt,
 } from "./destructivePrompt";
 import { classifyValidationError, VALIDATION_PROGRESS_TITLE } from "./keyValidation";
-import { describeModelAvailability } from "./modelAvailability";
+import { describeModelAvailability, modelAvailabilityActionLabel } from "./modelAvailability";
 import { collectDiagnosticsBundle, DIAGNOSTICS_BUNDLE_SAVED_MESSAGE } from "./diagnosticsBundle";
 import { HttpEndpointConsentDeniedError, HttpEndpointGuard } from "./httpEndpointGuard";
 import { NanInlineCompletionProvider } from "./inlineCompletionProvider";
@@ -468,7 +468,17 @@ export function activate(context: vscode.ExtensionContext): {
             picker.items = buildQuickPickItems(account, usage);
             vscode.window.showInformationMessage("NaN Builders local usage history cleared.");
           } else {
-            vscode.window.showErrorMessage("Could not clear NaN Builders local usage history from VS Code storage.");
+            // The in-memory totals are already gone; the stored copy is what
+            // failed to rewrite, so it can reappear after a reload. Name that
+            // and offer a retry instead of a dead end (#599).
+            const choice = await vscode.window.showErrorMessage(
+              "NaN Builders cleared the local usage totals, but could not rewrite them to VS Code storage. " +
+                "The stored copy may reappear after a reload.",
+              RETRY_ACTION,
+            );
+            if (choice === RETRY_ACTION) {
+              await vscode.commands.executeCommand(PUBLIC_COMMANDS.showUsage);
+            }
           }
           return;
         }
@@ -1217,7 +1227,23 @@ async function pickAssignmentModel(
 ): Promise<{ id: string; ladder: readonly string[] } | undefined> {
   const ids = await assignableModelIds(provider);
   if (ids.length === 0) {
-    vscode.window.showInformationMessage("No NaN Builders models are available to assign yet.");
+    // Point at the actual blocker instead of a bare "not available yet" (#599).
+    const guidance = describeModelAvailability({
+      keyPresent: (await provider.configuredCredential()).apiKey !== undefined,
+      discoveryFailed: provider.discoveryError() !== undefined,
+      discoveredCount: 0,
+      offeredCount: 0,
+    });
+    if (guidance?.action) {
+      // The button carries the contributed title, so it names the exact command.
+      const label = modelAvailabilityActionLabel(guidance.action);
+      const choice = await vscode.window.showInformationMessage(guidance.message, label);
+      if (choice === label) {
+        await vscode.commands.executeCommand(guidance.action);
+      }
+      return undefined;
+    }
+    vscode.window.showInformationMessage(guidance?.message ?? "No NaN Builders models are available to assign yet.");
     return undefined;
   }
   const overrides = effortOverrides();
