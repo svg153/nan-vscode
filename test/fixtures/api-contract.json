@@ -1,0 +1,30 @@
+{
+  "$comment": "Shared API contract fixtures (issue #355). Both test suites validate against this file: test/apiContract.test.ts (extension) and com.github.copilot/extensions/nan-builders/lib/apiContract.test.mjs (plugin). Changing a value here requires updating the corresponding implementation on each side. Scope is intentionally limited to the two zones that diverged: HTTP error mapping and the quota catalog.",
+  "version": 1,
+  "httpErrorMapping": [
+    { "status": 400, "extensionKind": "bad_request", "pluginKind": "bad_request" },
+    { "status": 401, "extensionKind": "unauthorized", "pluginKind": "unauthorized" },
+    { "status": 403, "extensionKind": "unauthorized", "pluginKind": "forbidden" },
+    { "status": 404, "extensionKind": "not_found", "pluginKind": "not_found" },
+    { "status": 409, "extensionKind": "conflict", "pluginKind": "conflict" },
+    { "status": 429, "extensionKind": "rate_limited", "pluginKind": "rate_limited" },
+    { "status": 500, "extensionKind": "server", "pluginKind": "server_error" }
+  ],
+  "quotaCatalog": {
+    "unmeteredModels": [
+      "gemma4",
+      "qwen3.6",
+      "qwen3-embedding",
+      "rerank",
+      "kokoro",
+      "whisper",
+      "flux-2-klein",
+      "qwen-image-2.1"
+    ],
+    "capLabels": {
+      "unmetered": "Does not draw credits",
+      "knownModel": "Paid from plan credits",
+      "unknownModel": "Billed in credits; no documented allowance"
+    }
+  }
+}
