@@ -1,6 +1,10 @@
 import * as vscode from "vscode";
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { NAN_DASHBOARD_URL, NAN_DOCS_URL, PROVIDER_VENDOR, PUBLIC_COMMANDS, SECRET_API_KEY, DEFAULT_API_BASE_URL } from "./constants";
 import { configureDiagnosticFile, diagnostic, flushDiagnostics } from "./diagnostics";
+import { collectDiagnosticsBundle, DIAGNOSTICS_BUNDLE_SAVED_MESSAGE } from "./diagnosticsBundle";
 import { HttpEndpointConsentDeniedError, HttpEndpointGuard } from "./httpEndpointGuard";
 import { NanInlineCompletionProvider } from "./inlineCompletionProvider";
 import { buildCompletionModelPickItems, completionModelFromPick } from "./completionModelPicker";
@@ -359,6 +363,9 @@ export function activate(context: vscode.ExtensionContext): {
       showDiagnostics(context, provider, reportOutputChannel()),
     ),
     vscode.commands.registerCommand(PUBLIC_COMMANDS.copyDiagnostics, () => copyDiagnostics(context, provider)),
+    vscode.commands.registerCommand(PUBLIC_COMMANDS.exportDiagnosticsBundle, () =>
+      exportDiagnosticsBundle(context, provider),
+    ),
     vscode.commands.registerCommand(PUBLIC_COMMANDS.setReasoningEffort, () => setModelReasoningEffort(provider)),
     vscode.commands.registerCommand(PUBLIC_COMMANDS.setCompletionModel, () => setCompletionModel(provider)),
     vscode.commands.registerCommand(PUBLIC_COMMANDS.switchProfile, () =>
@@ -1598,6 +1605,62 @@ async function copyDiagnostics(
     return;
   }
   vscode.window.showInformationMessage(DIAGNOSTICS_COPIED_MESSAGE);
+}
+
+/**
+ * "Export Sanitized Diagnostics Bundle": the redacted report, an allowlisted
+ * settings dump, and the sanitized diagnostics log, saved through a file
+ * dialog so the file can be attached to a support request. Secret values and
+ * user paths never reach the file.
+ */
+async function exportDiagnosticsBundle(
+  context: vscode.ExtensionContext,
+  provider: NanChatModelProvider,
+): Promise<void> {
+  let bundle: string;
+  try {
+    const input = await diagnosticsInput(context, provider);
+    bundle = collectDiagnosticsBundle({
+      extensionVersion: input.extensionVersion,
+      vscodeVersion: input.vscodeVersion,
+      baseUrl: input.baseUrl,
+      configuration: input.configuration,
+      diagnosticLog: readDiagnosticLogForBundle(context.logUri.fsPath),
+      redactedPaths: [context.logUri.fsPath, homedir()],
+    });
+  } catch (error) {
+    vscode.window.showErrorMessage(errorMessage(error));
+    return;
+  }
+
+  const target = await vscode.window.showSaveDialog({
+    title: "Export sanitized diagnostics bundle",
+    saveLabel: "Save bundle",
+    defaultUri: vscode.Uri.file("nan-builders-diagnostics-bundle.txt"),
+    filters: { "Plain text": ["txt"] },
+  });
+  if (!target) {
+    return;
+  }
+
+  try {
+    await vscode.workspace.fs.writeFile(target, new TextEncoder().encode(bundle));
+  } catch (error) {
+    vscode.window.showErrorMessage(
+      `NaN Builders could not save the diagnostics bundle: ${errorMessage(error)}`,
+    );
+    return;
+  }
+  vscode.window.showInformationMessage(DIAGNOSTICS_BUNDLE_SAVED_MESSAGE);
+}
+
+/** The opt-in diagnostics log content for the bundle; undefined when absent. */
+function readDiagnosticLogForBundle(directory: string): string | undefined {
+  try {
+    return readFileSync(join(directory, "nan-vscode-diagnostics.log"), "utf8");
+  } catch {
+    return undefined;
+  }
 }
 
 function accountItems(account: AccountUsageService): vscode.QuickPickItem[] {
