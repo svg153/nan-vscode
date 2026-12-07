@@ -343,6 +343,8 @@ No alternate chat webview is created; the provider uses the built-in VS Code Cha
 
 ## Security
 
+See [SECURITY.md](SECURITY.md) for the full security policy, supported versions, and how to report a vulnerability privately via GitHub Security Advisories.
+
 - API keys are stored with VS Code `SecretStorage`, not in settings JSON or the repository.
 - The extension does not log API keys.
 - `nanBuilders.apiBaseUrl` is machine-scoped so a workspace cannot redirect the stored API key to another endpoint.
