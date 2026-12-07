@@ -47,7 +47,8 @@
     "onCommand:nanBuilders.copyDiagnostics",
     "onCommand:nanBuilders.setCompletionModel",
         "onCommand:nanBuilders.switchProfile",
-        "onCommand:nanBuilders.exportConversation"
+        "onCommand:nanBuilders.exportConversation",
+        "onCommand:nanBuilders.exportConversationHtml"
   ],
   "main": "./out/src/extension.js",
   "contributes": {
@@ -132,6 +133,11 @@
               "command": "nanBuilders.exportConversation",
               "category": "NaN Builders",
               "title": "Export Conversation as Markdown"
+      },
+      {
+        "command": "nanBuilders.exportConversationHtml",
+        "category": "NaN Builders",
+        "title": "Export Conversation as HTML"
       }
     ],
     "configuration": {
@@ -181,7 +187,7 @@
         "nanBuilders.recordConversations": {
           "type": "boolean",
           "default": true,
-          "description": "Record the latest chat conversation in memory so \"NaN Builders: Export Conversation\" can save it as Markdown. The snapshot keeps only the most recent conversation, holds it in memory until the extension is disposed or a newer chat replaces it, and never writes chat content to disk. Set to false to stop recording entirely; the export command then reports that nothing was recorded."
+          "description": "Record the latest chat conversation in memory so \"NaN Builders: Export Conversation\" can save it as Markdown (or HTML with \"NaN Builders: Export Conversation as HTML\"). The snapshot keeps only the most recent conversation, holds it in memory until the extension is disposed or a newer chat replaces it, and never writes chat content to disk. Set to false to stop recording entirely; the export command then reports that nothing was recorded."
         },
         "nanBuilders.showStatusBar": {
           "type": "boolean",

@@ -156,6 +156,73 @@ export function formatConversationMarkdown(snapshot: ConversationSnapshot): stri
 }
 
 /** Records the latest conversation for export. */
+/** Escapes HTML special characters so conversation content can never inject markup (#471). */
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/**
+ * Formats a conversation snapshot as a self-contained HTML document with
+ * embedded styles (issue #471). All content is redacted via `redactSensitive`
+ * and HTML-escaped before being written; the output references no external
+ * resources (no CDN, no linked assets, no scripts).
+ */
+export function formatConversationHtml(snapshot: ConversationSnapshot): string {
+  const style = `
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; max-width: 48em; margin: 2em auto; padding: 0 1em; color: #1f2328; background: #ffffff; line-height: 1.6; }
+    h1 { border-bottom: 1px solid #d0d7de; padding-bottom: 0.3em; }
+    .meta { color: #57606a; font-size: 0.9em; }
+    .turn { border: 1px solid #d0d7de; border-radius: 6px; padding: 0.8em 1em; margin: 0.8em 0; }
+    .turn .role { font-weight: 600; margin-bottom: 0.4em; }
+    .turn.user { background: #f6f8fa; }
+    .turn.assistant { background: #ffffff; }
+    pre { white-space: pre-wrap; word-wrap: break-word; margin: 0; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.9em; }
+    footer { color: #57606a; font-size: 0.85em; margin-top: 2em; border-top: 1px solid #d0d7de; padding-top: 0.5em; }
+  `;
+
+  const turnBlocks = snapshot.turns
+    .map((turn) => {
+      const roleLabel = turn.role === "user" ? "User" : "Assistant";
+      // Redact first, then escape: the HTML can never carry a secret, and the
+      // escaped text can never carry markup.
+      const safeText = escapeHtml(redactSensitive(turn.text));
+      return [
+        `<section class="turn ${escapeHtml(turn.role)}">`,
+        `<div class="role">${escapeHtml(roleLabel)}</div>`,
+        `<pre>${safeText}</pre>`,
+        `</section>`,
+      ].join("\n");
+    })
+    .join("\n");
+
+  return [
+    "<!DOCTYPE html>",
+    '<html lang="en">',
+    "<head>",
+    '<meta charset="utf-8">',
+    "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">",
+    "<title>Chat Export</title>",
+    `<style>${style}</style>`,
+    "</head>",
+    "<body>",
+    "<h1>Chat Export</h1>",
+    `<p class="meta">Model: ${escapeHtml(snapshot.modelId)}</p>`,
+    `<p class="meta">Exported: ${escapeHtml(snapshot.timestamp)}</p>`,
+    turnBlocks,
+    "<footer>Exported by NaN Builders VS Code Extension</footer>",
+    "</body>",
+    "</html>",
+    "",
+  ].join("\n");
+}
+
+/** Records the latest conversation for export. */
+
 export class ConversationRecorder {
   private latest: ConversationSnapshot | undefined;
 
