@@ -69,8 +69,29 @@ export function matchesExcludedGlob(filePath: string, excludedGlobs: readonly st
   }
   return (readStringList(excludedGlobs) ?? []).some((glob) => {
     const pattern = normalizeSetting(glob);
-    return pattern ? globToRegExp(pattern).test(normalizedPath) : false;
+    return pattern ? compiledGlob(pattern).test(normalizedPath) : false;
   });
+}
+
+/**
+ * Compiled-glob memo (#564): a completion request re-checks every configured
+ * glob, and compiling the same pattern per request was pure waste. Keyed by the
+ * normalized pattern so a settings change only costs one recompile each.
+ */
+const GLOB_CACHE = new Map<string, RegExp>();
+const GLOB_CACHE_LIMIT = 200;
+
+function compiledGlob(pattern: string): RegExp {
+  const cached = GLOB_CACHE.get(pattern);
+  if (cached) {
+    return cached;
+  }
+  const compiled = globToRegExp(pattern);
+  if (GLOB_CACHE.size >= GLOB_CACHE_LIMIT) {
+    GLOB_CACHE.clear();
+  }
+  GLOB_CACHE.set(pattern, compiled);
+  return compiled;
 }
 
 /**

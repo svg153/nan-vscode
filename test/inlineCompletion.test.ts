@@ -959,3 +959,46 @@ test("a 400 naming suffix still downgrades the model (#559)", async () => {
 
   assert.equal(suffixSupport.supports("glm5.3-flash"), false);
 });
+
+test("trimSuffixOverlap matches the naive longest-overlap rule (#564)", () => {
+  const naive = (suggestion: string, suffix: string): string => {
+    const limit = Math.min(suggestion.length, suffix.length);
+    for (let length = limit; length > 0; length -= 1) {
+      if (suggestion.endsWith(suffix.slice(0, length))) {
+        return suggestion.slice(0, suggestion.length - length);
+      }
+    }
+    return suggestion;
+  };
+  const alphabet = "ab{}(); ";
+  const words: string[] = [];
+  let seed = 7;
+  const random = (): number => {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return seed / 2147483648;
+  };
+  for (let index = 0; index < 200; index += 1) {
+    let word = "";
+    const length = Math.floor(random() * 12);
+    for (let char = 0; char < length; char += 1) {
+      word += alphabet[Math.floor(random() * alphabet.length)];
+    }
+    words.push(word);
+  }
+  for (const suggestion of words) {
+    for (const suffix of words) {
+      assert.equal(trimSuffixOverlap(suggestion, suffix), naive(suggestion, suffix));
+    }
+  }
+});
+
+test("trimSuffixOverlap handles the 1000-character no-overlap case in linear time (#564)", () => {
+  const suggestion = "x".repeat(1000);
+  const suffix = "y".repeat(1000);
+  const started = process.hrtime.bigint();
+  for (let index = 0; index < 50; index += 1) {
+    assert.equal(trimSuffixOverlap(suggestion, suffix), suggestion);
+  }
+  const elapsedMs = Number(process.hrtime.bigint() - started) / 1e6;
+  assert.ok(elapsedMs < 2000, `50 trims took ${elapsedMs.toFixed(0)}ms`);
+});

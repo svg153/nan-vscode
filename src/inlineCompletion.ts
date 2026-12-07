@@ -186,15 +186,32 @@ export function buildCompletionRequest(options: {
  * fill-in-the-middle model that restates the following code does not duplicate
  * it when inserted. The longest overlap wins; no overlap leaves the text
  * unchanged.
+ *
+ * Implemented with the KMP prefix function (#564): the previous version sliced
+ * the suffix once per candidate length, which is O(L²) with L up to
+ * MAX_SUGGESTION_CHARS and ran on every successful completion.
  */
 export function trimSuffixOverlap(suggestion: string, suffix: string): string {
   const limit = Math.min(suggestion.length, suffix.length);
-  for (let length = limit; length > 0; length -= 1) {
-    if (suggestion.endsWith(suffix.slice(0, length))) {
-      return suggestion.slice(0, suggestion.length - length);
-    }
+  if (limit === 0) {
+    return suggestion;
   }
-  return suggestion;
+  // Longest k such that suggestion ends with suffix[0..k) is exactly the prefix
+  // function value of `suffix + "\u0000" + suggestion` at its last character.
+  const combined = `${suffix}\u0000${suggestion}`;
+  const prefix = new Uint32Array(combined.length);
+  for (let index = 1; index < combined.length; index += 1) {
+    let fallback = prefix[index - 1];
+    while (fallback > 0 && combined[index] !== combined[fallback]) {
+      fallback = prefix[fallback - 1];
+    }
+    if (combined[index] === combined[fallback]) {
+      fallback += 1;
+    }
+    prefix[index] = fallback;
+  }
+  const overlap = Math.min(prefix[combined.length - 1], limit);
+  return overlap > 0 ? suggestion.slice(0, suggestion.length - overlap) : suggestion;
 }
 
 function withoutSuffix(request: CompletionRequest): CompletionRequest {
