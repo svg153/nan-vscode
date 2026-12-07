@@ -48,7 +48,11 @@ try {
     }
     const good = (t.expect === "pass" && code === 0) || (t.expect === "fail" && code !== 0);
     console.log((good ? "OK " : "BAD") + " " + t.name + ": exit=" + code + " expect=" + t.expect);
-    good ? ok++ : bad++;
+    if (good) {
+      ok += 1;
+    } else {
+      bad += 1;
+    }
   }
   console.log("\n" + ok + "/" + CASES.length + " tests OK" + (bad ? ", " + bad + " BROKEN" : ""));
   process.exit(bad > 0 ? 1 : 0);

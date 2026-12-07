@@ -4,7 +4,7 @@
 // stdout is reserved for JSON-RPC: never console.log here.
 
 import { createServer } from "node:http";
-import { CanvasError, createCanvas, joinSession } from "@github/copilot-sdk/extension";
+import { createCanvas, joinSession } from "@github/copilot-sdk/extension";
 import { configPath, loadConfig, saveApiKey, saveBaseUrl } from "./lib/config.mjs";
 import { DEFAULT_BASE_URL, NanError, createChatCompletion, fetchModels, fetchUsage, isChatModel, redactSecret } from "./lib/nan.mjs";
 import { compactTokens, composeUsage, formatCredits, getKnownModel, quotaCapLabel } from "./lib/quota.mjs";

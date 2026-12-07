@@ -98,7 +98,7 @@ test("workflow guard ignores commented uses and accepts local, docker and pinned
   assert.deepEqual(problems, []);
 });
 
-test("workflow guard catches quoted \`uses\` keys (#513)", () => {
+test("workflow guard catches quoted `uses` keys (#513)", () => {
   const unpinned = guard.verifyWorkflowText(
     "ci.yml",
     ["permissions: {}", "jobs:", "  flow:", '    steps: [{"uses": actions/checkout@v4}]', ""].join("\n"),
