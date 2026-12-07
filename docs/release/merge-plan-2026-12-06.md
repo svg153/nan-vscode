@@ -325,11 +325,19 @@ base `main`, y dentro de cada nivel, por número de PR ascendente. Los PRs renov
 ## Cadenas (stacks) principales
 
 <!-- merge-plan-chains:start -->
-Las pilas más largas, de raíz a hoja (leer: mergear en este orden). 39 PR(s) sin dependientes no se listan.
+Las pilas más largas, de raíz a hoja (leer: mergear en este orden). 35 PR(s) sin dependientes no se listan.
 
 - #223 → #242
-- #224 → #243
+- #224 → #243 → #261
+- #224 → #243 → #277 → #287
 - #225 → #241 → #260 → #264
+- #227 → #230
+- #227 → #231 → #232 → #245 → #247 → #256
+- #227 → #231 → #232 → #245 → #247 → #257
+- #227 → #231 → #232 → #245 → #247 → #262 → #278
+- #227 → #231 → #232 → #245 → #263
+- #228 → #244
+- #228 → #246
 - #271 → #286
 - #273 → #290
 - #275 → #288
@@ -337,12 +345,21 @@ Las pilas más largas, de raíz a hoja (leer: mergear en este orden). 39 PR(s) s
 - #307 → #319
 - #308 → #309
 - #339 → #360
-- #342 → #373 → #376
+- #341 → #372
+- #341 → #374 → #390
+- #342 → #373 → #376 → #386 → #387
+- #342 → #373 → #376 → #386 → #389 → #405 → #409 → #411
+- #342 → #373 → #376 → #386 → #389 → #405 → #409 → #428 → #440
+- #342 → #373 → #376 → #386 → #389 → #405 → #410
+- #342 → #373 → #376 → #386 → #389 → #405 → #426
+- #342 → #373 → #376 → #392
 - #363 → #391
 - #367 → #375
 - #421 → #445
 - #422 → #446 → #460 → #466
 - #424 → #448 → #459
+- #425 → #443
+- #425 → #444
 - #441 → #458
 <!-- merge-plan-chains:end -->
 
