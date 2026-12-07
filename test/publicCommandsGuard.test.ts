@@ -129,3 +129,41 @@ test("the registration guard notices a public command nobody registers (#521)", 
   });
   assert.deepEqual(missing, ["showModels"]);
 });
+
+/**
+ * Second-direction guard (#552): a status-bar item must not name its click
+ * target with a string literal. Both items already use PUBLIC_COMMANDS, and a
+ * future rename would otherwise leave the click wired to a dead id.
+ */
+const statusBarSources: ReadonlyArray<{ name: string; source: string }> = [
+  "src/modelStatusBar.ts",
+  "src/usageTracker.ts",
+].map((name) => ({ name, source: readFileSync(resolve(__dirname, "../../" + name), "utf8") }));
+
+export function findLiteralCommandInStatusBar(source: string): string[] {
+  const found: string[] = [];
+  // Only a `command` assignment is a click target; other nanBuilders.* literals
+  // are storage keys, not command ids.
+  for (const line of source.split(/\r?\n/)) {
+    if (!/\bcommand\b\s*[=:]/.test(line)) {
+      continue;
+    }
+    for (const match of line.matchAll(/"nanBuilders\.[A-Za-z0-9.]+"/g)) {
+      found.push(match[0]);
+    }
+  }
+  return found;
+}
+
+test("status-bar sources drive clicks through PUBLIC_COMMANDS (#552)", () => {
+  const offenders = statusBarSources
+    .map(({ name, source }) => ({ name, literals: findLiteralCommandInStatusBar(source) }))
+    .filter(({ literals }) => literals.length > 0);
+
+  assert.deepEqual(offenders, [], "status bars must not hardcode command ids");
+});
+
+test("the status-bar guard notices a literal command id (#552)", () => {
+  const simulated = 'this.item.command = "nanBuilders.showUsage";';
+  assert.deepEqual(findLiteralCommandInStatusBar(simulated), ['"nanBuilders.showUsage"']);
+});

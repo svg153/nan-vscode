@@ -177,7 +177,8 @@ export function statusBarText(
   if (headlinePercent !== undefined) {
     return `${lowCredits ? "$(warning)" : "$(graph)"} NaN ${formatPercent(headlinePercent)}%${suffix}`;
   }
-  return localTotal > 0 ? `$(graph) NaN ${compact(localTotal)}${suffix}` : `$(sparkle) NaN${suffix}`;
+  // Distinct icon from the model bar, which owns $(sparkle) (#552).
+  return localTotal > 0 ? `$(graph) NaN ${compact(localTotal)}${suffix}` : `$(graph) NaN${suffix}`;
 }
 
 /** Plan credits still available, with the exact (unrounded) share of the allowance. */

@@ -14,7 +14,7 @@ interface FakeStatusBarItem {
   alignment: number | undefined;
   priority: number | undefined;
   text: string;
-  tooltip: string | undefined;
+  tooltip: { value: string } | string | undefined;
   command: string | undefined;
   shown: number;
   hidden: number;
@@ -27,6 +27,14 @@ interface FakeStatusBarItem {
 const createdItems: FakeStatusBarItem[] = [];
 const vscodeStub = {
   StatusBarAlignment: { Left: 1, Right: 2 },
+  MarkdownString: class {
+    value = "";
+    supportThemeIcons = false;
+    appendMarkdown(chunk: string): this {
+      this.value += chunk;
+      return this;
+    }
+  },
   window: {
     createStatusBarItem(alignment: number, priority: number): FakeStatusBarItem {
       const item: FakeStatusBarItem = {
@@ -131,7 +139,8 @@ test("activation seeds the bar with the configured completion model", () => {
   assert.ok(item);
   assert.equal(item.shown, 1);
   assert.equal(item.text, "$(sparkle) qwen3.6");
-  assert.equal(item.tooltip, "Model qwen3.6");
+  assert.match(tooltipText(item.tooltip), /\*\*Model\*\* `qwen3\.6`/);
+  assert.match(tooltipText(item.tooltip), /Click for credit, quota and local usage details\./);
 
   bar.dispose();
 });
@@ -146,3 +155,11 @@ test("an empty completion model keeps the bar hidden at activation", () => {
 
   bar.dispose();
 });
+
+/** Tooltips are MarkdownString instances since #552; older assertions used text. */
+function tooltipText(tooltip: { value: string } | string | undefined): string {
+  if (typeof tooltip === "string") {
+    return tooltip;
+  }
+  return tooltip?.value ?? "";
+}
