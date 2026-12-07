@@ -206,6 +206,8 @@ export class NanChatModelProvider implements vscode.LanguageModelChatProvider, v
   private lastDiscoveryMetadata: readonly ModelMetadata[] | undefined;
   /** Conversations already warned about, so the trim warning appears once. */
   private readonly warnedTrimmedConversations = new Set<string>();
+  /** Chat streams currently running, so a profile switch can say what it leaves behind (#553). */
+  private activeStreams = 0;
   /** Per-key cooldown applied by the opt-in throttle failover (#144). */
   private readonly cooldowns = new ThrottleCooldowns();
     /** Records conversations for later Markdown export (#347). */
@@ -402,7 +404,11 @@ export class NanChatModelProvider implements vscode.LanguageModelChatProvider, v
     // benches that key and retries the same logical request once on the next
     // profile that has its own key (#144).
     const plan = this.failoverPlan(model.id, credential);
-    const failoverResult = await runWithFailover(plan, this.cooldowns, async (candidate, resolved, index) => {
+    // Track the stream so a profile switch can say the in-flight response keeps
+    // its key (#553). The counter is decremented in the `finally` below.
+    this.activeStreams += 1;
+    try {
+      const failoverResult = await runWithFailover(plan, this.cooldowns, async (candidate, resolved, index) => {
       if (index > 0) {
         // The first attempt is already logged by `resolveCredential`.
         diagnostic("chat.credential", {
@@ -442,6 +448,9 @@ export class NanChatModelProvider implements vscode.LanguageModelChatProvider, v
         if (turns.length > 0 && this.recordingEnabled()) {
           this.conversationRecorder.record(model.id, turns);
         }
+    } finally {
+      this.activeStreams = Math.max(0, this.activeStreams - 1);
+    }
   }
 
   /**
@@ -888,6 +897,11 @@ export class NanChatModelProvider implements vscode.LanguageModelChatProvider, v
   /** Endpoint used for discovery, chat, and usage; native provider configuration wins. */
   getBaseUrl(): string {
     return this.apiBaseUrl();
+  }
+
+  /** Whether a chat stream is still running, so a profile switch can be honest (#553). */
+  hasActiveStream(): boolean {
+    return this.activeStreams > 0;
   }
 
   /** Model IDs tracked locally: the warm discovery cache, else the curated catalog. */
