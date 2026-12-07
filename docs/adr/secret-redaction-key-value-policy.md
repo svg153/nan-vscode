@@ -1,6 +1,6 @@
 # ADR: redaction policy for marker-less `key: value` secrets
 
-- **Status:** Accepted — V2 implemented in #502 (`redactSensitive`, URL rules in #489)
+- **Status:** Accepted — V2 implemented in #502 (`redactSensitive`; URL rules in #489)
 - **Date:** 2026-12-06
 - **Issue:** #470
 - **Related:** #396 (key=value forms with vendor patterns and markers), #449 / PR #461 (marker-trail hardening on branch `task/issue-449`, commit `f9a4b64`), #430 (full quoted-value rules)
@@ -109,10 +109,7 @@ comparison. **Fixed in #502**: the rule now emits `api_key=[REDACTED]`.
 |---------|--------------------|------------------|
 | V0 — current (no marker-less redaction) | 4 (28.6%) | 1 (11.1%) |
 | V1 — unconditional quoted-value redaction | 0 (0.0%) | 5 (55.6%) |
-| V2 — hybrid, shape-gated | 1 (7.1%)* | 2 (22.2%) |
-
-* Measured with the #449 marker-trail rule; without it (the state #502 ships
-into) the residual is 2/14 (rows 2 and 13).
+| V2 — hybrid, shape-gated | 1 (7.1%) | 2 (22.2%) |
 
 Reading of the numbers:
 
@@ -133,7 +130,7 @@ Reading of the numbers:
 
 **Adopt V2 (hybrid, shape-gated) as the policy** for marker-less quoted
 `secret|token` values. Implemented in #502; the residual FN/FP are pinned by
-`test/redactionCorpus.test.ts`:
+`test/redactionCorpus.test.ts` (FN 1/14, FP 2/9 with #449 on the tree):
 
 1. Redact the full quoted value after a bare `secret` or `token` key with `:`
    **only when the value is secret-shaped**: ≥ 8 characters and either a known
@@ -146,10 +143,7 @@ Reading of the numbers:
 
 Acceptance criteria any implementation must meet against this corpus:
 
-- FN ≤ 1/14 (7.1%) and FP ≤ 2/9 (22.2%) — i.e. no worse than V2 as measured
-  here. The V2 measurement includes the marker-trail rule from #449; until that
-  branch merges, row 13 is still a miss and the executable budget is FN ≤ 2/14
-  (`test/redactionCorpus.test.ts`). Tighten it back to 1/14 when #449 lands;
+- FN ≤ 1/14 (7.1%) and FP ≤ 2/9 (22.2%) — i.e. no worse than V2 as measured here;
 - zero changes to any benign line that contains no mixed letter+digit token
   (rows 15, 16, 17, 18, 19, 21, 23 must stay byte-identical);
 - the `[REDACTED]` marker behavior of #449 must not regress (row 13);
@@ -248,6 +242,11 @@ value boundary in U1.
 
 The prose corpus above is unaffected: rows 1–23 produce the same classification
 before and after the change, so the URL rules do not widen the V2 gate.
+
+Interaction with the marker-trail guard (#449): the tail consumed after a
+`[REDACTED]` marker now also stops at `&` and `#`, so a redacted param keeps the
+rest of the query (`?api_key=[REDACTED]&model=gpt`) instead of collapsing the
+line.
 
 ### URL decision
 
