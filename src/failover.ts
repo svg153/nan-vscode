@@ -279,11 +279,12 @@ export async function runWithFailover<C extends FailoverCandidate, R extends Res
     if (!credential) {
       continue;
     }
-    considered.push(candidate);
+    // Only a profile that is actually contacted counts as tried (#561): a
+    // cooling candidate is skipped before it can appear in the error message.
     if (cooldowns.isCooling(credential.credentialId, now())) {
       continue;
-    }
-    hop = { candidate, credential };
+    }    hop = { candidate, credential };
+    considered.push(candidate);    hop = { candidate, credential };
   }
   if (!hop) {
     throw appendProfilesTried(primaryError, considered);
