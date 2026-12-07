@@ -10,6 +10,8 @@ import { PUBLIC_COMMANDS } from "./constants";
 import { activeProfileName, statusBarProfileLabel } from "./profilePicker";
 
 const HISTORY_KEY = "nanBuilders.localUsageHistory";
+/** One Memento write per burst of requests instead of one per request (#522). */
+const PERSIST_DEBOUNCE_MS = 400;
 
 export class UsageTracker implements vscode.Disposable {
   private readonly item: vscode.StatusBarItem;
@@ -20,6 +22,7 @@ export class UsageTracker implements vscode.Disposable {
   private readonly modelUsage = new Map<string, { requests: number; tokens: number }>();
   private history: DailyUsage[];
   private persistQueue = Promise.resolve(true);
+  private persistTimer?: ReturnType<typeof setTimeout>;
 
   constructor(
     private readonly storage: vscode.Memento,
@@ -45,7 +48,7 @@ export class UsageTracker implements vscode.Disposable {
     this.modelUsage.set(modelId, model);
     this.history = addUsage(this.history, modelId, usage);
     this.render();
-    await this.persist();
+    this.schedulePersist();
   }
 
   async clearHistory(): Promise<boolean> {
@@ -55,6 +58,7 @@ export class UsageTracker implements vscode.Disposable {
     this.promptTokens = 0;
     this.completionTokens = 0;
     this.lastModel = undefined;
+    this.cancelScheduledPersist();
     const saved = await this.persist();
     this.render();
     return saved;
@@ -110,8 +114,23 @@ export class UsageTracker implements vscode.Disposable {
     ].join("\n");
   }
 
+  /**
+   * Writes the pending history now. `record` only schedules a write, so tests
+   * and shutdown paths call this to observe the persisted state (#522).
+   */
+  flush(): Promise<boolean> {
+    this.cancelScheduledPersist();
+    return this.persist();
+  }
+
   dispose(): void {
     diagnostic("statusBar.dispose");
+    // Best effort: `dispose` is synchronous, so hand the last snapshot to the
+    // queue instead of dropping pending usage on deactivate.
+    if (this.persistTimer !== undefined) {
+      this.cancelScheduledPersist();
+      void this.persist();
+    }
     this.item.dispose();
   }
 
@@ -173,6 +192,24 @@ export class UsageTracker implements vscode.Disposable {
       }),
     );
     return md;
+  }
+
+  private schedulePersist(): void {
+    if (this.persistTimer !== undefined) {
+      return;
+    }
+    this.persistTimer = setTimeout(() => {
+      this.persistTimer = undefined;
+      void this.persist();
+    }, PERSIST_DEBOUNCE_MS);
+    (this.persistTimer as { unref?: () => void }).unref?.();
+  }
+
+  private cancelScheduledPersist(): void {
+    if (this.persistTimer !== undefined) {
+      clearTimeout(this.persistTimer);
+      this.persistTimer = undefined;
+    }
   }
 
   private persist(): Promise<boolean> {
