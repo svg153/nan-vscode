@@ -684,8 +684,8 @@ export class NanChatModelProvider implements vscode.LanguageModelChatProvider, v
     this.refresh();
   }
 
-  async validateConfiguredKey(): Promise<number> {
-    return (await this.probeConfiguredKey()).length;
+  async validateConfiguredKey(token?: vscode.CancellationToken): Promise<number> {
+    return (await this.probeConfiguredKey(token)).length;
   }
 
   /**
@@ -693,7 +693,7 @@ export class NanChatModelProvider implements vscode.LanguageModelChatProvider, v
    * directly (never prompting for one) and returns the IDs it can reach.
    * Discovery is the only request sent - no chat completion is made.
    */
-  async probeConfiguredKey(): Promise<string[]> {
+  async probeConfiguredKey(externalToken?: vscode.CancellationToken): Promise<string[]> {
     const { apiKey, profileId } = await this.configuredCredential();
     if (!apiKey) {
       throw profileId
@@ -701,15 +701,23 @@ export class NanChatModelProvider implements vscode.LanguageModelChatProvider, v
         : new Error("No NaN Builders API key is configured. Run 'NaN Builders: Manage Provider'.");
     }
     const source = new vscode.CancellationTokenSource();
+    // A caller (the progress notification) can cancel discovery, so a slow
+    // gateway is no longer a frozen picker (#596).
+    const linked = externalToken?.onCancellationRequested(() => source.cancel());
     try {
       const models = await this.fetchModelIds(apiKey, source.token);
       this.lastDiscoveryError = undefined;
       await this.persistDiscoveredModels(models);
       return models.map((model) => model.id);
     } catch (error) {
-      this.lastDiscoveryError = toDiscoveryFailure(error);
+      // A user cancellation says nothing about the key, so it must not be
+      // remembered as a discovery failure.
+      if (!isAbortError(error)) {
+        this.lastDiscoveryError = toDiscoveryFailure(error);
+      }
       throw error;
     } finally {
+      linked?.dispose();
       source.dispose();
     }
   }

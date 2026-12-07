@@ -500,6 +500,36 @@ test("discovery failures preserve the HTTP status and sanitized body identifiers
   }
 });
 
+test("a cancelled validation is not remembered as a discovery failure (#596)", async () => {
+  // Cancel is not evidence about the key: recording it as a discovery error
+  // would make Show Diagnostics and the empty-state classifier blame the key.
+  const originalFetch = globalThis.fetch;
+  const aborted = new Error("The operation was aborted.");
+  aborted.name = "AbortError";
+  const harness = createHarness(async () => {
+    throw aborted;
+  });
+  try {
+    await assert.rejects(harness.provider.validateConfiguredKey());
+    assert.equal(harness.provider.discoveryError(), undefined);
+  } finally {
+    harness.provider.dispose();
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("a genuine discovery failure is still remembered (#596)", async () => {
+  const originalFetch = globalThis.fetch;
+  const harness = createHarness(async () => new Response("nope", { status: 503, statusText: "Service Unavailable" }));
+  try {
+    await assert.rejects(harness.provider.validateConfiguredKey(), /HTTP 503/);
+    assert.equal(harness.provider.discoveryError()?.status, 503);
+  } finally {
+    harness.provider.dispose();
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("advertised input budget reserves a 10 percent tokenizer margin", async () => {
   const originalFetch = globalThis.fetch;
   const harness = createHarness(async () =>
