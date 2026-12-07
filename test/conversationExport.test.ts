@@ -3,8 +3,11 @@ import test from "node:test";
 import {
   ConversationRecorder,
   ConversationSnapshot,
+  DEFAULT_RECORD_CONVERSATIONS,
   formatConversationMarkdown,
+  RECORD_CONVERSATIONS_SETTING,
   redactSensitive,
+  resolveRecordingEnabled,
   type ConversationTurn,
 } from "../src/conversationExport";
 
@@ -135,6 +138,20 @@ test("ConversationRecorder clear removes latest snapshot", () => {
   assert.ok(recorder.getLatest());
   recorder.clear();
   assert.equal(recorder.getLatest(), undefined);
+});
+
+test("resolveRecordingEnabled is on by default and off when the setting is false", () => {
+  assert.equal(DEFAULT_RECORD_CONVERSATIONS, true);
+  assert.equal(RECORD_CONVERSATIONS_SETTING, "recordConversations");
+  assert.equal(resolveRecordingEnabled(undefined), true);
+  assert.equal(resolveRecordingEnabled(true), true);
+  assert.equal(resolveRecordingEnabled(false), false);
+});
+
+test("resolveRecordingEnabled falls back to the default for non-boolean values", () => {
+  assert.equal(resolveRecordingEnabled("false"), true);
+  assert.equal(resolveRecordingEnabled(0), true);
+  assert.equal(resolveRecordingEnabled(null), true);
 });
 
 test("ConversationRecorder overwrites on second record", () => {

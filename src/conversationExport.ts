@@ -5,6 +5,22 @@
  * via a save dialog. Sensitive data (API keys, tokens) is redacted.
  */
 
+/** Boolean setting that controls whether chats are recorded for export (#384). */
+export const RECORD_CONVERSATIONS_SETTING = "recordConversations";
+/** On by default so the export feature keeps working; `false` disables recording. */
+export const DEFAULT_RECORD_CONVERSATIONS = true;
+
+/**
+ * `nanBuilders.recordConversations` is on unless the user set it to `false`
+ * (#384). Non-boolean values fall back to the default.
+ */
+export function resolveRecordingEnabled(value: unknown): boolean {
+  if (value === false) {
+    return false;
+  }
+  return typeof value === "boolean" ? value : DEFAULT_RECORD_CONVERSATIONS;
+}
+
 export interface ConversationTurn {
   role: "user" | "assistant";
   text: string;

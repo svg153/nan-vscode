@@ -74,7 +74,13 @@ import {
   readBoundedJson,
   readBoundedResponseText,
 } from "./responseBody";
-  import { ConversationRecorder, ConversationSnapshot, ConversationTurn } from "./conversationExport";
+  import {
+    ConversationRecorder,
+    ConversationSnapshot,
+    ConversationTurn,
+    RECORD_CONVERSATIONS_SETTING,
+    resolveRecordingEnabled,
+  } from "./conversationExport";
 
 /**
  * Model-discovery failure raised at the HTTP boundary. The response body is
@@ -151,6 +157,8 @@ export class NanChatModelProvider implements vscode.LanguageModelChatProvider, v
 
   dispose(): void {
     this.changedEmitter.dispose();
+    // Drop the recorded conversation so it never outlives the extension (#384).
+    this.conversationRecorder.clear();
   }
 
     /** Returns the most recently recorded conversation, if any (#347). */
@@ -360,7 +368,7 @@ export class NanChatModelProvider implements vscode.LanguageModelChatProvider, v
         if (failoverResult.value) {
           turns.push({ role: "assistant", text: failoverResult.value });
         }
-        if (turns.length > 0) {
+        if (turns.length > 0 && this.recordingEnabled()) {
           this.conversationRecorder.record(model.id, turns);
         }
   }
@@ -1032,6 +1040,13 @@ export class NanChatModelProvider implements vscode.LanguageModelChatProvider, v
         DEFAULT_STREAM_IDLE_TIMEOUT_SECONDS,
       ),
     };
+  }
+
+  /** `nanBuilders.recordConversations`, on unless the user opted out (#384). */
+  private recordingEnabled(): boolean {
+    return resolveRecordingEnabled(
+      vscode.workspace.getConfiguration("nanBuilders").get<unknown>(RECORD_CONVERSATIONS_SETTING, true),
+    );
   }
 
   /** `nanBuilders.maxRetries`, where `0` restores the pre-#151 behavior. */
