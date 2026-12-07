@@ -6,6 +6,7 @@ import { quotaSummaryItems, type QuotaSummaryItem } from "./quotaCatalog";
 import { addUsage, formatHistory, normalizeHistory, type DailyUsage } from "./usageHistory";
 import { buildTooltipMarkdown, lowCreditsActive, statusBarText } from "./usagePresentation";
 import { normalizeProfileIds } from "./profiles";
+import { PUBLIC_COMMANDS } from "./constants";
 import { activeProfileName, statusBarProfileLabel } from "./profilePicker";
 
 const HISTORY_KEY = "nanBuilders.localUsageHistory";
@@ -28,7 +29,7 @@ export class UsageTracker implements vscode.Disposable {
     void this.persist();
     diagnostic("statusBar.create.begin");
     this.item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 50);
-    this.item.command = "nanBuilders.showUsage";
+    this.item.command = PUBLIC_COMMANDS.showUsage;
     this.refreshVisibility();
     diagnostic("statusBar.create.complete");
   }
