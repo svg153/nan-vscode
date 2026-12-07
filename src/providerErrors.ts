@@ -1,4 +1,5 @@
 import { sanitizeUpstreamText } from "./text";
+import { isAbortError } from "./errors";
 
 /**
  * User-facing classification of gateway and transport failures. The value says
@@ -349,10 +350,6 @@ function readErrorFields(body: string): ErrorFields {
 
 function fieldValue(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim().slice(0, MAX_FIELD_LENGTH) : undefined;
-}
-
-function isAbortError(error: unknown): boolean {
-  return error instanceof Error && error.name === "AbortError";
 }
 
 function isTimeoutError(error: unknown): boolean {

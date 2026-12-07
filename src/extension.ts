@@ -1710,12 +1710,5 @@ function exportHost(provider: NanChatModelProvider): ConversationExportHost {
   };
 }
 
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
-function isAbortError(error: unknown): boolean {
-  return error instanceof Error && error.name === "AbortError";
-}
-
+import { errorMessage, isAbortError } from "./errors";
 export function deactivate(): void {}

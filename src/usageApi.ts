@@ -16,6 +16,7 @@ import {
   ResponseTooLargeError,
   readBoundedJson,
 } from "./responseBody";
+import { errorMessage, isAbortError } from "./errors";
 
 export const MAX_USAGE_WINDOW_DAYS = 90;
 export const USAGE_LIMIT_MIN = 1;
@@ -554,12 +555,4 @@ function inclusiveDays(start: string, end: string): number {
 
 function shiftUtcDate(date: string, days: number): string {
   return new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
-}
-
-function isAbortError(error: unknown): boolean {
-  return error instanceof Error && error.name === "AbortError";
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
