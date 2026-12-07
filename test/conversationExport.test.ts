@@ -62,6 +62,29 @@ test("redactSensitive removes JSON-quoted secret pairs (#396)", () => {
   assert.equal(redactSensitive('access_token=opaque123'), "access_token=[REDACTED]");
 });
 
+test("redactSensitive removes full quoted multi-word secret values (#430)", () => {
+  assert.equal(
+    redactSensitive('{"password": "hunter2 with space"}'),
+    '{"password=[REDACTED]"}'
+  );
+  assert.equal(
+    redactSensitive('{"api_key": "abc def,ghi. jkl"}'),
+    '{"api_key=[REDACTED]"}'
+  );
+  assert.equal(redactSensitive('{"token": "first second"}'), '{"token=[REDACTED]"}');
+  assert.equal(redactSensitive('{"secret": "a b c"}'), '{"secret=[REDACTED]"}');
+  // Unquoted key with quoted value (Markdown export shape).
+  assert.equal(redactSensitive('password = "my real pass"'), 'password=[REDACTED]"');
+});
+
+test("redactSensitive keeps single-word and already-redacted values stable (#430)", () => {
+  // Regression: single-word quoted values behave as before (#396 shape).
+  assert.equal(redactSensitive('{"password": "hunter2"}'), '{"password=[REDACTED]"}');
+  // Already-redacted values stay redacted (no double-marking, no leak).
+  assert.equal(redactSensitive('{"password": "[REDACTED]"}'), '{"password": "[REDACTED]"}');
+  assert.equal(redactSensitive('password=[REDACTED]'), "password=[REDACTED]");
+});
+
 test("redactSensitive leaves ordinary prose unchanged (#396)", () => {
   const input =
     "We discuss tokenization, secrets management, and API design without pasting credentials.";
