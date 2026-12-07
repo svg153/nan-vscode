@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { configureDiagnosticFile, diagnostic } from "../src/diagnostics";
+import { configureDiagnosticFile, diagnostic, flushDiagnostics } from "../src/diagnostics";
 import { collectDiagnostics, selectHostModels } from "../src/providerDiagnostics";
 import {
   AUTO_EFFORT,
@@ -286,7 +286,7 @@ test("diagnostics report explains the shared-key path when no profile is configu
   assert.match(markdown, /- Add profiles in \*\*NaN Builders: Manage Provider\*\*/);
 });
 
-test("credential diagnostics events carry the profile id and key presence, never the key", () => {
+test("credential diagnostics events carry the profile id and key presence, never the key", async () => {
   const directory = mkdtempSync(join(tmpdir(), "nan-vscode-profiles-"));
   const file = join(directory, "nan-vscode-diagnostics.log");
   const output: string[] = [];
@@ -298,6 +298,7 @@ test("credential diagnostics events carry the profile id and key presence, never
     diagnostic("chat.credential", { modelId: "glm5.3", ...describeRoute(route), hasKey: true });
     diagnostic("inline.credential", { model: "glm5.3", ...describeRoute(route), hasKey: false });
 
+    await flushDiagnostics();
     const written = readFileSync(file, "utf8");
     assert.match(written, /"profile":"work"/);
     assert.match(written, /"profileSource":"assignment"/);
