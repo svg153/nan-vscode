@@ -395,3 +395,19 @@ The only variant this decision leaves open is the opt-in `failover-on-429` of #1
 **Decision:** `src/inlineCompletion.ts` defines `MAX_SUFFIX_CHARS` at 1000, the `suffix` field on `CompletionRequest`, and `createCompletionSuffixSupport`, which returns an in-memory `CompletionSuffixSupport` with `supports` and `markUnsupported`; nothing is written to settings or `globalState`. `buildCompletionRequest` omits the suffix when support is false or the cursor sits at end of file, and `trimSuffixOverlap` drops the longest start of the suffix that a suggestion repeats at its end so restated code is not inserted twice, with a suggestion left holding nothing but that overlap discarded instead of inserted. `requestInlineCompletion` sends the suffix once and retries once through `sendCompletionOnce`, without it, only when the response is an HTTP 400 or 422 — the statuses in `SUFFIX_REJECTION_STATUSES`. If that retry fails, the original outcome is returned and the model is not blamed; `markUnsupported` runs only after the retry succeeds, so a failed request can never teach the session the wrong lesson. `src/inlineCompletionProvider.ts` creates one `suffixSupport` per provider and passes it on every request, so the memory spans documents within a session but not a reload.
 
 **Follow-up:** The flag is dropped on reload and relearned on the first 400 or 422. That is deliberate; persisting it becomes worth revisiting only if a gateway starts rejecting the field on every request.
+
+## AUTONOMOUS-DECISION: marker-less quoted `secret|token` values are redacted only when secret-shaped
+
+**Question:** #470 asks which policy the conversation-export redactor should follow for secrets in `key: value` forms without a `[REDACTED]` marker (e.g. `token: "hunter2"`): redact by heuristic and risk mangling prose, or leave them and risk leaking them in a shared export.
+
+**Options:**
+
+- Stay with the current marker-gated behavior: generic `secret`/`token` keys are only redacted when the value already starts with `[REDACTED]`.
+- Redact every quoted value after a bare `secret`/`token` key unconditionally. Rejected: on the reference corpus this mangles 55.6% of benign prose lines mentioning those words.
+- Redact only quoted values that are secret-shaped — at least 8 characters with a known vendor prefix or a mixed letter+digit run (chosen).
+
+**Research:** A 23-line labeled corpus (14 secrets, 9 benign) was run through the redactor as of `task/issue-449` (`f9a4b64`, PR #461) and both candidate extensions. Current behavior misses 4/14 secrets (28.6% FN) with 1/9 FP; unconditional reaches 0% FN but 55.6% FP; the shape-gated hybrid lands at 7.1% FN / 22.2% FP. Because the export is the artifact users paste into bug reports, a missed secret costs more than an over-redacted phrase, but only the hybrid keeps prose intact. Full corpus, metrics, acceptance criteria, and revisit triggers live in the ADR.
+
+**Decision:** Adopt the shape-gated hybrid policy as documented in [`docs/adr/secret-redaction-key-value-policy.md`](adr/secret-redaction-key-value-policy.md). Implementation stays out of scope here (#396/#397 territory); any future extension of `redactSensitive` must meet the ADR's corpus criteria and must not regress the #449 marker-trail behavior.
+
+**Follow-up:** Re-run the ADR corpus whenever a vendor key format changes or a real leaked/mangled export report arrives; the shape gate is the boundary until a content-independent signal justifies reopening it.
