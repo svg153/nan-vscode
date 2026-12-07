@@ -83,6 +83,6 @@ function addCount(current: number, added: number): number {
   return Math.min(Number.MAX_SAFE_INTEGER, current + added);
 }
 
-function utcDate(): string {
+export function utcDate(): string {
   return new Date().toISOString().slice(0, 10);
 }

@@ -6,6 +6,7 @@ import {
   fetchUsageReport,
 } from "./usageApi";
 import { creditProgress, percentOf, sumCredits, unmeteredNote } from "./quotaCatalog";
+import { utcDate } from "./usageHistory";
 import type { HttpEndpointAuthorizer } from "./httpEndpointGuard";
 
 export interface AccountUsageConfig {
@@ -93,7 +94,7 @@ export class AccountUsageService {
       throw this.recordError(error);
     }
 
-    const today = options.today ?? utcToday();
+    const today = options.today ?? utcDate();
     const window = clampUsageWindow(monthStart(today), today, today);
     const fetchImpl = options.fetchImpl ?? fetch;
 
@@ -267,8 +268,4 @@ export function creditsNote(model: string, credits: number | undefined): string 
     return CREDITS_UNAVAILABLE_NOTE;
   }
   return credits <= 0 ? "No credits billed in this window" : undefined;
-}
-
-function utcToday(): string {
-  return new Date().toISOString().slice(0, 10);
 }

@@ -75,6 +75,7 @@ import {
   readBoundedJson,
   readBoundedResponseText,
 } from "./responseBody";
+import { isAbortError } from "./errors";
   import {
     ConversationRecorder,
     ConversationSnapshot,
@@ -1267,8 +1268,4 @@ async function readDiscoveryFailureDetail(response: Response): Promise<string | 
 
 function toDiscoveryFailure(error: unknown): DiscoveryFailure {
   return error instanceof ModelDiscoveryError ? error : {};
-}
-
-function isAbortError(error: unknown): boolean {
-  return error instanceof Error && error.name === "AbortError";
 }
