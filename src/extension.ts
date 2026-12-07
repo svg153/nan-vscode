@@ -1910,6 +1910,15 @@ async function warnLowCredits(remaining: RemainingCredits): Promise<void> {
 function exportHost(provider: NanChatModelProvider): ConversationExportHost {
   return {
     getLatestConversation: () => provider.getLatestConversation(),
+    // The empty state names the setting instead of telling a user who has been
+    // chatting to "start a chat first" (#551).
+    recordingEnabled: () =>
+      vscode.workspace.getConfiguration("nanBuilders").get<boolean>("recordConversations", true) !== false,
+    enableRecording: async () => {
+      await vscode.workspace
+        .getConfiguration("nanBuilders")
+        .update("recordConversations", true, vscode.ConfigurationTarget.Global);
+    },
     showSaveDialog: (dialog) =>
       vscode.window.showSaveDialog({
         defaultUri: vscode.Uri.file(dialog.defaultFileName),
@@ -1917,7 +1926,7 @@ function exportHost(provider: NanChatModelProvider): ConversationExportHost {
         saveLabel: dialog.saveLabel,
       }),
     writeFile: (uri, data) => vscode.workspace.fs.writeFile(uri, data),
-    showWarningMessage: (message) => vscode.window.showWarningMessage(message),
+    showWarningMessage: (message, ...actions) => vscode.window.showWarningMessage(message, ...actions),
     showInformationMessage: (message) => vscode.window.showInformationMessage(message),
   };
 }
