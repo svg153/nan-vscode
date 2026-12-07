@@ -279,6 +279,45 @@ your approval. If you later want low-risk churn removed, set
 `"automerge": true` + `"automergeType": "branch"` for patch/minor in a
 `packageRule` — the cooldowns and the advisory gate are what make that safe.
 
+### Dependency Dashboard (issue #6)
+
+Renovate keeps one long-lived issue — **issue #6, "Dependency Dashboard"** —
+that lists every update it detected and its state. It is *bot-owned*: Renovate
+rewrites the body on each run, so never hand-edit it and never close it as
+"done" (Renovate reopens it). It is an intake surface, not a code deliverable —
+the actionable output is the individual bump PRs it links to.
+
+How to read each section:
+
+- **Repository Problems** — errors from the last Renovate run. A recurring one
+  here is `WARN: Branch not created because artifact update failed`: Renovate
+  could not regenerate `package-lock.json` for that update, usually because it
+  collides with an [`overrides`](../package.json) pin documented in
+  [`DEPENDENCY-AUDIT.md`](DEPENDENCY-AUDIT.md) (e.g. `test-exclude.glob` or the
+  `minimatch` pins). Do not force the branch; reconcile the lockfile locally
+  (`npm install <pkg>@<ver> --min-release-age-exclude=<pkg>`, then
+  `npm ls <pkg> --all` + `npm run check`) and let Renovate pick the update up,
+  or record it as an exception in the audit doc.
+- **Pending Status Checks** — updates held by the cooldown layers above. Check
+  a box to force the PR now only when the release has genuinely aged out of the
+  window; otherwise leave it pending.
+- **Other Branches** — updates Renovate prepared but did not open as PRs; the
+  checkboxes force-convert them into PRs.
+- **Open** — the live bump PRs (each links to its PR). Use the per-branch or
+  "rebase all open PRs" checkboxes to retrigger CI, not to change the diff.
+- **Detected Dependencies** — the manager-by-manager inventory (dockerfile,
+  github-actions, npm). It explains *why* an update exists; the
+  `.github/workflows/*.lock.yml` exclusions in `renovate.json` keep the
+  compiled gh-aw locks out of scope (see [agentic pipeline](#dependency-updates--supply-chain)).
+
+Factory triage: when the dashboard is picked up as a work order, treat it as
+informational. Open or advance concrete work only against a specific linked
+bump PR or a `Repository Problems` warning; otherwise document the disposition
+here and in [`DEPENDENCY-AUDIT.md`](DEPENDENCY-AUDIT.md) rather than editing the
+issue body. The final `manual job` checkbox re-runs Renovate on demand — use it
+after a lockfile or `renovate.json` change so the dashboard reflects the new
+state.
+
 ## One-time repository setup (owner only)
 
 1. **Install the CLI** (maintainers editing workflows):
