@@ -15,6 +15,8 @@ import {
   isValidProfileId,
   nextActiveProfile,
   normalizeProfileIds,
+  countModelsBoundElsewhere,
+  profileSwitchMessage,
   parseProfileModelAssignment,
   parseProfileSecretName,
   profileKeyPresence,
@@ -311,4 +313,34 @@ test("credential diagnostics events carry the profile id and key presence, never
     configureDiagnosticFile(directory, false, channel);
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test("profileSwitchMessage stays short when nothing is bound and nothing is streaming (#553)", () => {
+  assert.equal(
+    profileSwitchMessage("work"),
+    'NaN Builders: profile "work" is now the active profile.',
+  );
+});
+
+test("profileSwitchMessage names the models bound elsewhere and the streaming response (#553)", () => {
+  const message = profileSwitchMessage("work", { boundModels: 3, inFlight: true });
+  assert.match(message, /profile "work" is now the active profile/);
+  assert.match(message, /3 models are bound to another profile/);
+  assert.match(message, /keeps the previous profile's key/);
+
+  const singular = profileSwitchMessage("work", { boundModels: 1 });
+  assert.match(singular, /1 model is bound to another profile/);
+  assert.doesNotMatch(singular, /streaming/);
+});
+
+test("countModelsBoundElsewhere ignores the target profile and deleted profiles (#553)", () => {
+  const overrides = {
+    "work::glm5.3": "high",
+    "home::glm5.3": "low",
+    "home::qwen3.6": "high",
+    "gone::kimi-k3": "high",
+  };
+  assert.equal(countModelsBoundElsewhere(overrides, "work", ["work", "home"]), 2);
+  assert.equal(countModelsBoundElsewhere(overrides, "home", ["work", "home"]), 1);
+  assert.equal(countModelsBoundElsewhere(undefined, "work"), 0);
 });

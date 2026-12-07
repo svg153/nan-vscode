@@ -142,6 +142,50 @@ export function assignedProfileForModel(
   return undefined;
 }
 
+/**
+ * Message shown after a profile switch (#553).
+ *
+ * A switch only changes the key for models that have no `profile::model`
+ * assignment, and an in-flight stream keeps the key it started with, so the
+ * confirmation has to say both things or the user assumes billing already moved.
+ */
+export function profileSwitchMessage(
+  profileId: string,
+  options: { boundModels?: number; inFlight?: boolean } = {},
+): string {
+  const parts = [`NaN Builders: profile "${profileId}" is now the active profile.`];
+  const bound = options.boundModels ?? 0;
+  if (bound > 0) {
+    parts.push(
+      `${bound} model${bound === 1 ? " is" : "s are"} bound to another profile with a profile::model assignment and keep using it.`,
+    );
+  }
+  if (options.inFlight === true) {
+    parts.push("The response already streaming keeps the previous profile's key.");
+  }
+  return parts.join(" ");
+}
+
+/** Count of `profile::model` assignments that point at a profile other than `profileId`. */
+export function countModelsBoundElsewhere(
+  overrides: Record<string, unknown> | undefined,
+  profileId: string,
+  profiles?: readonly string[],
+): number {
+  const models = new Set<string>();
+  for (const key of Object.keys(overrides ?? {})) {
+    const assignment = parseProfileModelAssignment(key);
+    if (!assignment || assignment.profileId === profileId) {
+      continue;
+    }
+    if (profiles && !profiles.includes(assignment.profileId)) {
+      continue;
+    }
+    models.add(assignment.modelId);
+  }
+  return models.size;
+}
+
 /** Profile used for every model without an assignment; `undefined` means legacy. */
 export function resolveActiveProfile(settings: ProfileSettings): string | undefined {
   const configured = typeof settings.activeProfile === "string" ? settings.activeProfile.trim() : "";

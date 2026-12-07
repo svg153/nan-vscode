@@ -27,6 +27,8 @@ import {
   effortOverride,
   isValidProfileId,
   nextActiveProfile,
+  countModelsBoundElsewhere,
+  profileSwitchMessage,
   normalizeProfileIds,
   parseProfileModelAssignment,
   profileSecretName,
@@ -1234,7 +1236,16 @@ async function switchActiveProfile(
   await writeProfileSettings(settings.profiles, profileId);
   provider.refresh();
   await onKeyChanged?.();
-  vscode.window.showInformationMessage(`NaN Builders: profile "${profileId}" is now the active profile.`);
+  vscode.window.showInformationMessage(
+    profileSwitchMessage(profileId, {
+      boundModels: countModelsBoundElsewhere(
+        vscode.workspace.getConfiguration("nanBuilders").get<Record<string, unknown>>("reasoningEffortByModel"),
+        profileId,
+        settings.profiles,
+      ),
+      inFlight: provider.hasActiveStream?.() === true,
+    }),
+  );
 }
 
 /** Per-profile actions: activate, key, rename, delete. */
