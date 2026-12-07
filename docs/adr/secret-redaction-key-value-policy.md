@@ -54,6 +54,12 @@ On this corpus the `:`-only variants are byte-identical to the `[:=]` variants:
 the only `=` secret row (#4) is secret-shaped, so gating or not gating it
 changes nothing.
 
+The rows below are also executable: `test/fixtures/redaction-corpus.json`
+carries the prose and URL rows with their class, and
+`test/redactionCorpus.test.ts` (`#501`) asserts the FN/FP budgets on every
+`npm run test:unit`. The table is the human-readable view; the fixture is the
+source of truth for CI.
+
 Classification: a secret line that ends unchanged is a **false negative (FN)** —
 the leak the redactor exists to prevent; a benign line whose text changes by even
 one character is a **false positive (FP)** — mangled export. Metrics are counts
