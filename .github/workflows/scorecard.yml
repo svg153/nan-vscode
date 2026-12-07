@@ -50,11 +50,15 @@ jobs:
         with:
           results_file: results.sarif
           results_format: sarif
-          # Publish results to the Security tab (code scanning) instead of
-          # creating an orphan branch.
+          # Publishes the score to api.scorecard.dev (badge + REST API). This is
+          # NOT a code-scanning upload: the Security tab is fed by upload-sarif
+          # below, so both steps are needed and neither one duplicates the other.
           publish_results: true
 
       - name: Upload SARIF to code scanning
+        # The results file is written before publishing to the Scorecard API, so
+        # run even when that publish fails and only annotates a warning.
+        if: ${{ always() }}
         uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: results.sarif

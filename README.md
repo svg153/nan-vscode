@@ -289,6 +289,7 @@ No alternate chat webview is created; the provider uses the built-in VS Code Cha
 - The extension does not log API keys.
 - `nanBuilders.apiBaseUrl` is machine-scoped so a workspace cannot redirect the stored API key to another endpoint.
 - Changing `nanBuilders.apiBaseUrl` sends the configured key to that endpoint, so only change it to a server you trust.
+- The redaction policy for conversation exports — including how `key: value` secrets without a `[REDACTED]` marker are handled — is decided in [docs/adr/secret-redaction-key-value-policy.md](docs/adr/secret-redaction-key-value-policy.md), with a labeled corpus and FP/FN metrics for any future extension of the redactor.
 
 ## GitHub Copilot app plugin (canvas and tools)
 
@@ -326,6 +327,7 @@ Project policy and research live in [`docs/`](https://github.com/svg153/nan-vsco
 - [Validation checklist](https://github.com/svg153/nan-vscode/blob/main/docs/VALIDATION.md)
 - [Provider research](https://github.com/svg153/nan-vscode/blob/main/docs/PROVIDER-RESEARCH.md)
 - [Implementation decisions](https://github.com/svg153/nan-vscode/blob/main/docs/DECISIONS.md)
+- [PR merge plan (snapshot)](https://github.com/svg153/nan-vscode/blob/main/docs/release/merge-plan-2026-12-06.md)
 - [Contribution guide](https://github.com/svg153/nan-vscode/blob/main/CONTRIBUTING.md)
 - [Release history](https://github.com/svg153/nan-vscode/blob/main/CHANGELOG.md)
 
