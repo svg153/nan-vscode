@@ -455,3 +455,19 @@ test("formatConversationHtml with empty turns still renders header (#471)", () =
   assert.ok(html.startsWith("<!DOCTYPE html>"));
   assert.ok(html.includes(MODEL_ID));
 });
+
+// Tokens are built at runtime so the fixtures never look like real credentials
+// to repository secret scanning (#548).
+test("redactSensitive covers bare Slack and Google API keys (#548)", () => {
+  const slack = "here is " + "xoxb-" + "0".repeat(10) + "-" + "0".repeat(13) + "-" + "a".repeat(26);
+  const google = "key " + "AIza" + "0".repeat(35);
+  assert.equal(redactSensitive(slack).includes("xoxb-0000000000"), false);
+  assert.equal(redactSensitive(google).includes("AIza0000000000"), false);
+  assert.match(redactSensitive(slack), /\[REDACTED_TOKEN\]/);
+  assert.match(redactSensitive(google), /\[REDACTED_TOKEN\]/);
+});
+
+test("redactSensitive leaves ordinary words around the xox/AIza prefixes alone (#548)", () => {
+  const prose = "the xoxo sign and AIza alone are ordinary text";
+  assert.equal(redactSensitive(prose), prose);
+});
