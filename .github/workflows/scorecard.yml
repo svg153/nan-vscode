@@ -54,6 +54,10 @@ jobs:
           # NOT a code-scanning upload: the Security tab is fed by upload-sarif
           # below, so both steps are needed and neither one duplicates the other.
           publish_results: true
+          # fail_on_publish_error stays unset on purpose: a Scorecard API
+          # rejection must not fail the scan (decision record in
+          # docs/DECISIONS.md, "A Scorecard API rejection does not fail the
+          # workflow"); the SARIF upload below runs with always().
 
       - name: Upload SARIF to code scanning
         # The results file is written before publishing to the Scorecard API, so

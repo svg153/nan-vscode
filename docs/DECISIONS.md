@@ -411,3 +411,25 @@ The only variant this decision leaves open is the opt-in `failover-on-429` of #1
 **Decision:** Adopt the shape-gated hybrid policy as documented in [`docs/adr/secret-redaction-key-value-policy.md`](adr/secret-redaction-key-value-policy.md). Implementation stays out of scope here (#396/#397 territory); any future extension of `redactSensitive` must meet the ADR's corpus criteria and must not regress the #449 marker-trail behavior.
 
 **Follow-up:** Re-run the ADR corpus whenever a vendor key format changes or a real leaked/mangled export report arrives; the shape gate is the boundary until a content-independent signal justifies reopening it.
+
+## AUTONOMOUS-DECISION: a Scorecard API rejection does not fail the workflow
+
+**Context:** `ossf/scorecard-action` publishes the score to `api.scorecard.dev` when
+`publish_results: true` is set. The upstream template also sets
+`fail_on_publish_error: true`; this repository left the input unset, and the
+decision was deferred twice (#500, then #514).
+
+**Research:** The action retries network errors and HTTP 408/429/5xx and reports
+them as a warning. A 4xx rejection means the results broke a Scorecard publishing
+restriction (workflow shape), not that the analysis failed. The SARIF file is
+written before publishing and the code-scanning upload runs with
+`if: ${{ always() }}`, so the Security tab keeps receiving results even when the
+publish fails.
+
+**Decision:** Keep `fail_on_publish_error` unset. An external API rejection must not
+turn the security scan red; the rejection is still visible in the step summary and
+annotation. Revisit if a rejection repeats and hides a systematic publishing
+problem.
+
+**Follow-up:** If a second rejection appears in the workflow runs, open an issue
+with the API error and flip the input for that specific class only.
