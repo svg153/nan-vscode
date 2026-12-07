@@ -386,6 +386,7 @@ Project policy and research live in [`docs/`](https://github.com/svg153/nan-vsco
 - [Repository policy](https://github.com/svg153/nan-vscode/blob/main/docs/REPOSITORY.md)
 - [Validation checklist](https://github.com/svg153/nan-vscode/blob/main/docs/VALIDATION.md)
 - [Provider research](https://github.com/svg153/nan-vscode/blob/main/docs/PROVIDER-RESEARCH.md)
+- [NaN docs integration](https://github.com/svg153/nan-vscode/blob/main/docs/NAN-DOCS-INTEGRATION.md) (upstream-ready snippets for the official NaN Builders guides)
 - [Implementation decisions](https://github.com/svg153/nan-vscode/blob/main/docs/DECISIONS.md)
 - [PR merge plan (snapshot)](https://github.com/svg153/nan-vscode/blob/main/docs/release/merge-plan-2026-12-06.md)
 - [Contribution guide](https://github.com/svg153/nan-vscode/blob/main/CONTRIBUTING.md)
