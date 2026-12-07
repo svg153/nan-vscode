@@ -15,6 +15,7 @@
     "url": "https://github.com/svg153/nan-vscode/issues"
   },
   "engines": {
+    "node": ">=26",
     "vscode": "^1.104.0"
   },
   "categories": [
