@@ -87,6 +87,8 @@ Available settings:
 | `nanBuilders.modelCacheSeconds` | `300` | Model discovery cache duration. |
 | `nanBuilders.showStatusBar` | `true` | Show usage in the status bar: plan-credit usage % when an API key is configured, otherwise local session usage. |
 | `nanBuilders.lowCreditWarningPercent` | `10` | Warn once when remaining plan credits fall to this percentage or below, with a **Show Usage** action; the status bar switches to a warning style while credits stay low. `0` disables. Ignored when the usage report has no remaining credits or no known allowance. |
+| `nanBuilders.costPer1MInput` | unset | Optional USD price per one million input (prompt) tokens. Used only to estimate this session's cost in **Show Usage**; unset reports `cost unknown` instead of guessing. |
+| `nanBuilders.costPer1MOutput` | unset | Optional USD price per one million output (completion) tokens, same rules as `costPer1MInput`. |
 | `nanBuilders.includeUnknownModels` | `false` | Expose unknown IDs without tool or vision metadata. |
 | `nanBuilders.defaultReasoningEffort` | `auto` | Fallback reasoning level for models that expose adjustable effort. `auto` uses each model's documented default (medium when supported, otherwise the central documented level); explicit levels act as the global fallback. |
 | `nanBuilders.reasoningEffortByModel` | `{}` | Per-model reasoning overrides set by **NaN Builders: Set Model Reasoning Effort** (for example `"glm-5.3-flash": "high"`). Overrides win over the global setting; removing an entry resets that model to `auto`. A `profile::model` key (for example `"work::glm-5.3-flash"`) instead assigns that model to a profile; its value is the effort for that model on that profile, and `auto` keeps the routing without overriding the effort. |

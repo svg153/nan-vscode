@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import { accountHeadline, type AccountUsageService } from "./accountUsage";
 import { diagnostic } from "./diagnostics";
+import { describeCost, resolvePrice, type TokenCounts } from "./costEstimate";
 import type { OpenAIUsage } from "./openai/types";
 import { quotaSummaryItems, type QuotaSummaryItem } from "./quotaCatalog";
 import { addUsage, formatHistory, normalizeHistory, type DailyUsage } from "./usageHistory";
@@ -19,7 +20,10 @@ export class UsageTracker implements vscode.Disposable {
   private completionTokens = 0;
   private requests = 0;
   private lastModel: string | undefined;
-  private readonly modelUsage = new Map<string, { requests: number; tokens: number }>();
+  private readonly modelUsage = new Map<
+    string,
+    { requests: number; tokens: number; promptTokens: number; completionTokens: number }
+  >();
   private history: DailyUsage[];
   private persistQueue = Promise.resolve(true);
   private persistTimer?: ReturnType<typeof setTimeout>;
@@ -43,9 +47,16 @@ export class UsageTracker implements vscode.Disposable {
     this.lastModel = modelId;
     this.promptTokens += usage?.prompt_tokens ?? 0;
     this.completionTokens += usage?.completion_tokens ?? 0;
-    const model = this.modelUsage.get(modelId) ?? { requests: 0, tokens: 0 };
+    const model = this.modelUsage.get(modelId) ?? {
+      requests: 0,
+      tokens: 0,
+      promptTokens: 0,
+      completionTokens: 0,
+    };
     model.requests += 1;
     model.tokens += (usage?.prompt_tokens ?? 0) + (usage?.completion_tokens ?? 0);
+    model.promptTokens += usage?.prompt_tokens ?? 0;
+    model.completionTokens += usage?.completion_tokens ?? 0;
     this.modelUsage.set(modelId, model);
     this.history = addUsage(this.history, modelId, usage);
     this.render();
@@ -72,6 +83,28 @@ export class UsageTracker implements vscode.Disposable {
 
   quotaItems(): QuotaSummaryItem[] {
     return quotaSummaryItems(this.modelUsage);
+  }
+
+  /**
+   * Estimated cost per model, using the optional user-configured prices (#554).
+   * A model without a configured price reports "cost unknown" rather than a
+   * fabricated number.
+   */
+  costItems(): Array<{ label: string; description: string }> {
+    const configuration = vscode.workspace.getConfiguration("nanBuilders");
+    const price = resolvePrice(
+      configuration.get<number | undefined>("costPer1MInput", undefined),
+      configuration.get<number | undefined>("costPer1MOutput", undefined),
+    );
+    const items: Array<{ label: string; description: string }> = [];
+    for (const [modelId, model] of this.modelUsage) {
+      const counts: TokenCounts = {
+        promptTokens: model.promptTokens,
+        completionTokens: model.completionTokens,
+      };
+      items.push({ label: modelId, description: describeCost(counts, price) });
+    }
+    return items;
   }
 
   historyItems(): vscode.QuickPickItem[] {
