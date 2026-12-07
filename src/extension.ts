@@ -2,7 +2,7 @@ import * as vscode from "vscode";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { NAN_DASHBOARD_URL, NAN_DOCS_URL, PROVIDER_VENDOR, PUBLIC_COMMANDS, SECRET_API_KEY, DEFAULT_API_BASE_URL } from "./constants";
+import { NAN_DASHBOARD_URL, NAN_DOCS_URL, PROVIDER_VENDOR, PUBLIC_COMMANDS, SECRET_API_KEY, DEFAULT_API_BASE_URL, OPEN_WALKTHROUGH_ACTION } from "./constants";
 import { configureDiagnosticFile, diagnostic, flushDiagnostics } from "./diagnostics";
 import { collectDiagnosticsBundle, DIAGNOSTICS_BUNDLE_SAVED_MESSAGE } from "./diagnosticsBundle";
 import { HttpEndpointConsentDeniedError, HttpEndpointGuard } from "./httpEndpointGuard";
@@ -75,6 +75,7 @@ import {
   vendorConflictDiagnosticDetails,
   type VendorConflict,
 } from "./vendorConflict";
+import { openGettingStarted } from "./walkthrough";
 
 const USAGE_LINK_ICON = "$(link-external)";
 /** Global-state key recording that the own-accounts failover warning was shown. */
@@ -237,6 +238,18 @@ export function activate(context: vscode.ExtensionContext): {
     ),
   );
   const provider = new NanChatModelProvider(context, usageWithModelBar, endpointGuard, slotQueues);
+  // Keep the usage bar honest before setup: without a key there is nothing to
+  // report, and a bare `NaN` reads as a bug rather than "configure your key".
+  const syncConfigured = async (): Promise<void> => {
+    try {
+      const credential = await provider.configuredCredential();
+      usage.setConfigured(Boolean(credential.apiKey));
+    } catch {
+      // Credential state is cosmetic here; never let it break activation.
+    }
+  };
+  void syncConfigured();
+  context.subscriptions.push(context.secrets.onDidChange(() => void syncConfigured()));
   let inlineStartupGate: (() => Promise<void>) | undefined;
   let inlineTestSource: vscode.CancellationTokenSource | undefined;
   let inlineRegistrationSelector: vscode.DocumentSelector | undefined;
@@ -720,9 +733,12 @@ async function showAvailableModels(provider: NanChatModelProvider): Promise<void
       credential.profileId
         ? `NaN Builders profile "${credential.profileId}" has no API key. Add one to list the models it can use.`
         : "No NaN Builders API key is configured. Add one to list the models your key can use.",
+      OPEN_WALKTHROUGH_ACTION,
       MANAGE_PROVIDER_ACTION,
     );
-    if (choice === MANAGE_PROVIDER_ACTION) {
+    if (choice === OPEN_WALKTHROUGH_ACTION) {
+      await openGettingStarted();
+    } else if (choice === MANAGE_PROVIDER_ACTION) {
       await vscode.commands.executeCommand(PUBLIC_COMMANDS.manage);
     }
     return;
@@ -1522,11 +1538,15 @@ async function deleteProfile(
 async function testConnection(provider: NanChatModelProvider): Promise<void> {
   const credential = await provider.configuredCredential();
   if (!credential.apiKey) {
-    vscode.window.showWarningMessage(
+    const choice = await vscode.window.showWarningMessage(
       credential.profileId
         ? `NaN Builders profile "${credential.profileId}" has no API key. Run 'NaN Builders: Manage Provider' → Profiles to set it, then test the connection again.`
         : "No NaN Builders API key is configured. Run 'NaN Builders: Manage Provider' to add one, then test the connection again.",
+      OPEN_WALKTHROUGH_ACTION,
     );
+    if (choice === OPEN_WALKTHROUGH_ACTION) {
+      await openGettingStarted();
+    }
     return;
   }
 
