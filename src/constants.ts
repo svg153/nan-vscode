@@ -1,3 +1,6 @@
+/** Generic notification actions (#599). */
+export const RETRY_ACTION = "Retry";
+
 /**
  * Contributed walkthrough id. Must stay equal to `contributes.walkthroughs[0].id`
  * in package.json; test/walkthrough.test.ts fails otherwise.

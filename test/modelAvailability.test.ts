@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { PUBLIC_COMMANDS } from "../src/constants";
-import { describeModelAvailability, type ModelAvailabilityContext } from "../src/modelAvailability";
+import {
+  describeModelAvailability,
+  modelAvailabilityActionLabel,
+  type ModelAvailabilityContext,
+} from "../src/modelAvailability";
 
 const base: ModelAvailabilityContext = {
   keyPresent: true,
@@ -83,4 +87,19 @@ test("no blocked message claims success (#597)", () => {
     const guidance = describeModelAvailability(context);
     assert.equal(/refreshed|are available|is valid/i.test(guidance!.message), false);
   }
+});
+
+test("an action button carries the contributed title, never a raw id (#599)", () => {
+  assert.equal(
+    modelAvailabilityActionLabel(PUBLIC_COMMANDS.manage),
+    "NaN Builders: Manage Provider",
+  );
+  assert.equal(
+    modelAvailabilityActionLabel(PUBLIC_COMMANDS.testConnection),
+    "NaN Builders: Test Connection",
+  );
+  // An id that is not public still gets a readable label, not the id itself.
+  const fallback = modelAvailabilityActionLabel("some.unknown.command");
+  assert.equal(fallback.includes("some.unknown.command"), false);
+  assert.match(fallback, /^NaN Builders: /);
 });

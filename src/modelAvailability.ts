@@ -9,7 +9,7 @@
  * combination is covered by a test instead of by three ad-hoc `if`s.
  */
 
-import { PUBLIC_COMMANDS } from "./constants";
+import { COMMAND_TITLES, PUBLIC_COMMANDS } from "./constants";
 
 export interface ModelAvailabilityContext {
   /** A key is stored for the active profile (or the shared key). */
@@ -79,4 +79,16 @@ export function describeModelAvailability(
       "Check 'nanBuilders.discoveryMode' and 'nanBuilders.includeUnknownModels'.",
     action: PUBLIC_COMMANDS.showDiagnostics,
   };
+}
+
+/**
+ * Button label for a guidance action: the command's contributed title, so the
+ * button names exactly what will run. Falls back to a neutral label for an id
+ * that is not public, instead of printing a raw id at the user (#599).
+ */
+export function modelAvailabilityActionLabel(action: string): string {
+  const entry = (Object.entries(PUBLIC_COMMANDS) as [keyof typeof PUBLIC_COMMANDS, string][]).find(
+    ([, id]) => id === action,
+  );
+  return entry ? `NaN Builders: ${COMMAND_TITLES[entry[0]]}` : "NaN Builders: Fix it";
 }
