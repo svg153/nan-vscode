@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
 import { DEFAULT_API_BASE_URL, SECRET_API_KEY } from "./constants";
+import { timeoutMilliseconds, withDeadline } from "./deadline";
 import { diagnostic } from "./diagnostics";
 import {
   billingDescription,
@@ -845,11 +846,14 @@ export class NanChatModelProvider implements vscode.LanguageModelChatProvider, v
     const startedAt = Date.now();
     diagnostic("models.fetch.begin", { cancelled: token.isCancellationRequested });
     const cancellation = cancellationSignal(token);
+    const timeouts = this.chatTimeouts();
+    const deadlineMs = timeoutMilliseconds(timeouts.connectTimeoutSeconds, DEFAULT_CONNECT_TIMEOUT_SECONDS);
+    const bounded = withDeadline(cancellation.signal, deadlineMs, "Model discovery");
     let response: Response;
     let body: ModelListResponse;
     try {
       const baseUrl = this.apiBaseUrl();
-      await this.endpointAuthorizer.authorize(baseUrl, cancellation.signal);
+      await this.endpointAuthorizer.authorize(baseUrl, bounded.signal);
       response = await fetch(`${baseUrl}/models`, {
         method: "GET",
         headers: {
@@ -857,7 +861,7 @@ export class NanChatModelProvider implements vscode.LanguageModelChatProvider, v
           Accept: "application/json",
           "User-Agent": this.userAgent(),
         },
-        signal: cancellation.signal,
+        signal: bounded.signal,
       });
       diagnostic("models.fetch.response", { status: response.status, elapsedMs: Date.now() - startedAt });
       if (!response.ok) {
@@ -882,9 +886,18 @@ export class NanChatModelProvider implements vscode.LanguageModelChatProvider, v
         elapsedMs: Date.now() - startedAt,
         errorName: error instanceof Error ? error.name : typeof error,
         cancelled: token.isCancellationRequested,
+        timedOut: bounded.timedOut(),
       });
+      if (bounded.timedOut()) {
+        throw new ModelDiscoveryError(
+          `Model discovery timed out after ${timeouts.connectTimeoutSeconds}s (GET ${this.apiBaseUrl()}/models). ` +
+            "Raise 'nanBuilders.connectTimeoutSeconds' or check that the endpoint is reachable.",
+          0,
+        );
+      }
       throw error;
     } finally {
+      bounded.dispose();
       cancellation.dispose();
     }
 

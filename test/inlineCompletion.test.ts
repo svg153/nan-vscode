@@ -816,3 +816,50 @@ test("requestInlineCompletion releases its slot after HTTP and network failures"
   assert.equal(queue.pending, 0);
 });
 
+
+test("requestInlineCompletion aborts a stalled request by deadline and frees its slot", async () => {
+  const slotQueues = new SlotQueueRegistry(1);
+  const queue = slotQueues.forCredential(credentialId("sk-test"));
+  const stalled = ((_url: RequestInfo | URL, init?: RequestInit) =>
+    new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () =>
+        reject(new DOMException("aborted", "AbortError")),
+      );
+    })) as unknown as typeof fetch;
+
+  const outcome = await requestInlineCompletion({
+    baseUrl: "https://api.example.com/v1",
+    apiKey: "sk-test",
+    userAgent: "test",
+    request: { model: "m", prompt: "p", max_tokens: 64, temperature: 0 },
+    fetchImpl: stalled,
+    slotQueues,
+    timeoutSeconds: 0.01,
+  });
+
+  assert.deepEqual(outcome, { ok: false, reason: "timeout" });
+  assert.equal(queue.inUse, 0);
+  assert.equal(queue.pending, 0);
+});
+
+test("requestInlineCompletion keeps a caller cancellation distinct from a deadline", async () => {
+  const controller = new AbortController();
+  const stalled = ((_url: RequestInfo | URL, init?: RequestInit) =>
+    new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () =>
+        reject(new DOMException("aborted", "AbortError")),
+      );
+    })) as unknown as typeof fetch;
+  const pending = requestInlineCompletion({
+    baseUrl: "https://api.example.com/v1",
+    apiKey: "sk-test",
+    userAgent: "test",
+    request: { model: "m", prompt: "p", max_tokens: 64, temperature: 0 },
+    signal: controller.signal,
+    fetchImpl: stalled,
+    timeoutSeconds: 30,
+  });
+  controller.abort();
+
+  assert.deepEqual(await pending, { ok: false, reason: "cancelled" });
+});

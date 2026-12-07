@@ -6,8 +6,10 @@
  */
 
 import { DEFAULT_COMPLETION_DEBOUNCE_MS, DEFAULT_COMPLETION_MAX_TOKENS } from "./completionTuning";
+import { timeoutMilliseconds, withDeadline } from "./deadline";
 import type { HttpEndpointAuthorizer } from "./httpEndpointGuard";
 import type { OpenAIUsage } from "./openai/types";
+import { DEFAULT_CONNECT_TIMEOUT_SECONDS } from "./openai/timeouts";
 import { MAX_JSON_RESPONSE_BYTES, ResponseTooLargeError, readBoundedJson } from "./responseBody";
 import type { SlotLease, SlotQueueRegistry } from "./openai/slotQueue";
 
@@ -70,7 +72,14 @@ export function createCompletionSuffixSupport(): CompletionSuffixSupport {
   };
 }
 
-export type CompletionFailureReason = "cancelled" | "http" | "network" | "malformed" | "empty" | "too_large";
+export type CompletionFailureReason =
+  | "cancelled"
+  | "http"
+  | "network"
+  | "malformed"
+  | "empty"
+  | "too_large"
+  | "timeout";
 
 export type CompletionOutcome =
   | { ok: true; text: string; usage?: OpenAIUsage }
@@ -225,6 +234,8 @@ interface CompletionTransport {
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
   endpointAuthorizer?: HttpEndpointAuthorizer;
+  /** Deadline for one completion request, in seconds (#520). */
+  timeoutSeconds?: number;
   /** Shared chat + inline slots for this API key, when queueing is enabled. */
   slotQueues?: Pick<SlotQueueRegistry, "acquire">;
 }
@@ -319,37 +330,54 @@ async function sendCompletionOnce(
     if (options.signal?.aborted) {
       return { ok: false, reason: "cancelled" };
     }
-    let response: Response;
+    // One deadline covers headers and body: a gateway that sends headers and
+    // then stalls must not pin this key's slot either (#520).
+    const bounded = withDeadline(
+      options.signal,
+      timeoutMilliseconds(options.timeoutSeconds, DEFAULT_CONNECT_TIMEOUT_SECONDS),
+      "Inline completion",
+    );
     try {
-      response = await send(url, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${options.apiKey}`,
-          "Content-Type": "application/json",
-          "User-Agent": options.userAgent,
-        },
-        body: JSON.stringify(body),
-        signal: options.signal ?? null,
-      });
-    } catch {
-      return options.signal?.aborted ? { ok: false, reason: "cancelled" } : { ok: false, reason: "network" };
-    }
-    if (!response.ok) {
+      let response: Response;
       try {
-        await response.body?.cancel();
+        response = await send(url, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${options.apiKey}`,
+            "Content-Type": "application/json",
+            "User-Agent": options.userAgent,
+          },
+          body: JSON.stringify(body),
+          signal: bounded.signal,
+        });
       } catch {
-        // The body may already be consumed or locked; nothing to release.
+        if (bounded.timedOut()) {
+          return { ok: false, reason: "timeout" };
+        }
+        return options.signal?.aborted ? { ok: false, reason: "cancelled" } : { ok: false, reason: "network" };
       }
-      return { ok: false, reason: "http", status: response.status };
-    }
-    try {
-      const payload: unknown = await readBoundedJson(response, MAX_JSON_RESPONSE_BYTES);
-      return parseCompletionResponse(payload);
-    } catch (error) {
-      if (error instanceof ResponseTooLargeError) {
-        return { ok: false, reason: "too_large" };
+      if (!response.ok) {
+        try {
+          await response.body?.cancel();
+        } catch {
+          // The body may already be consumed or locked; nothing to release.
+        }
+        return { ok: false, reason: "http", status: response.status };
       }
-      return options.signal?.aborted ? { ok: false, reason: "cancelled" } : { ok: false, reason: "malformed" };
+      try {
+        const payload: unknown = await readBoundedJson(response, MAX_JSON_RESPONSE_BYTES);
+        return parseCompletionResponse(payload);
+      } catch (error) {
+        if (bounded.timedOut()) {
+          return { ok: false, reason: "timeout" };
+        }
+        if (error instanceof ResponseTooLargeError) {
+          return { ok: false, reason: "too_large" };
+        }
+        return options.signal?.aborted ? { ok: false, reason: "cancelled" } : { ok: false, reason: "malformed" };
+      }
+    } finally {
+      bounded.dispose();
     }
   } finally {
     slot?.release();

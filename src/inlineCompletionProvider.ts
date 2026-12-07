@@ -106,6 +106,7 @@ export class NanInlineCompletionProvider implements vscode.InlineCompletionItemP
         endpointAuthorizer: this.endpointAuthorizer,
         slotQueues: this.slots,
         suffixSupport: this.suffixSupport,
+        timeoutSeconds: configuration.get<number | undefined>("connectTimeoutSeconds", undefined),
       });
       diagnostic(
         "inline.complete",
