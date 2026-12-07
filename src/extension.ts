@@ -1,13 +1,19 @@
 import * as vscode from "vscode";
-import { NAN_DASHBOARD_URL, NAN_DOCS_URL, PROVIDER_VENDOR, SECRET_API_KEY, DEFAULT_API_BASE_URL } from "./constants";
+import { NAN_DASHBOARD_URL, NAN_DOCS_URL, PROVIDER_VENDOR, PUBLIC_COMMANDS, SECRET_API_KEY, DEFAULT_API_BASE_URL } from "./constants";
 import { configureDiagnosticFile, diagnostic } from "./diagnostics";
 import { HttpEndpointConsentDeniedError, HttpEndpointGuard } from "./httpEndpointGuard";
 import { NanInlineCompletionProvider } from "./inlineCompletionProvider";
 import { buildCompletionModelPickItems, completionModelFromPick } from "./completionModelPicker";
 import { buildAvailableModelPickItems, type AvailableModelOption } from "./availableModelPicker";
 import { buildProfilePickItems, profileFromPick } from "./profilePicker";
+import { ModelStatusBar } from "./modelStatusBar";
 import { NanChatModelProvider, ModelDiscoveryError } from "./provider";
-import { HTML_EXPORT, MARKDOWN_EXPORT, exportConversation, type ConversationExportHost } from "./conversationExportCommand";
+import {
+  HTML_EXPORT,
+  MARKDOWN_EXPORT,
+  exportConversation,
+  type ConversationExportHost,
+} from "./conversationExportCommand";
 import { collectDiagnostics, DIAGNOSTICS_COPIED_MESSAGE, formatClipboardReport, formatConnectionOk, formatConnectionWarning, selectHostModels, type DiagnosticsInput } from "./providerDiagnostics";
 import {
   AUTO_EFFORT,
@@ -187,6 +193,20 @@ export function activate(context: vscode.ExtensionContext): {
   }, endpointGuard);
   const usage = new UsageTracker(context.globalState, account);
   diagnostic("activate.usageTracker.created");
+  // Active model + context budget (#472). Every recorded use (chat and inline
+  // completion) flows through this wrapper so the bar refreshes in place after
+  // each request without a window restart.
+  // Seeded with the configured completion model so the bar is visible from
+  // activation instead of waiting for the first request or a settings edit
+  // (#488).
+  const modelStatusBar = new ModelStatusBar(currentCompletionModel());
+  context.subscriptions.push(modelStatusBar);
+  const usageWithModelBar: Pick<UsageTracker, "record"> = {
+    record: async (modelId, requestUsage) => {
+      await usage.record(modelId, requestUsage);
+      modelStatusBar.update(modelId, requestUsage);
+    },
+  };
   // One set of slots per API key, shared by chat and inline completions so the
   // gateway's per-key concurrency limit holds across both paths.
   const slotQueues = new SlotQueueRegistry(() =>
@@ -196,7 +216,7 @@ export function activate(context: vscode.ExtensionContext): {
         .get<number>("maxParallelRequests", DEFAULT_MAX_PARALLEL_REQUESTS),
     ),
   );
-  const provider = new NanChatModelProvider(context, usage, endpointGuard, slotQueues);
+  const provider = new NanChatModelProvider(context, usageWithModelBar, endpointGuard, slotQueues);
   let inlineStartupGate: (() => Promise<void>) | undefined;
   let inlineTestSource: vscode.CancellationTokenSource | undefined;
   let inlineRegistrationSelector: vscode.DocumentSelector | undefined;
@@ -217,7 +237,7 @@ export function activate(context: vscode.ExtensionContext): {
     inlineSecrets,
     endpointGuard,
     slotQueues,
-    usage,
+    usageWithModelBar,
   );
   const registerInlineCompletions = (selector: vscode.DocumentSelector): vscode.Disposable => {
     inlineRegistrationSelector = selector;
@@ -313,23 +333,23 @@ export function activate(context: vscode.ExtensionContext): {
     provider,
     inlineRegistrationCleanup,
     vscode.lm.registerLanguageModelChatProvider(PROVIDER_VENDOR, provider),
-    vscode.commands.registerCommand("nanBuilders.manage", () => manageProvider(context, provider, refreshAccountUsage)),
-    vscode.commands.registerCommand("nanBuilders.refreshModels", async () => {
+    vscode.commands.registerCommand(PUBLIC_COMMANDS.manage, () => manageProvider(context, provider, refreshAccountUsage)),
+    vscode.commands.registerCommand(PUBLIC_COMMANDS.refreshModels, async () => {
       provider.refresh();
       vscode.window.showInformationMessage("NaN Builders model list refreshed.");
     }),
-    vscode.commands.registerCommand("nanBuilders.testConnection", () => testConnection(provider)),
-    vscode.commands.registerCommand("nanBuilders.showModels", () => showAvailableModels(provider)),
-    vscode.commands.registerCommand("nanBuilders.showDiagnostics", () =>
+    vscode.commands.registerCommand(PUBLIC_COMMANDS.testConnection, () => testConnection(provider)),
+    vscode.commands.registerCommand(PUBLIC_COMMANDS.showModels, () => showAvailableModels(provider)),
+    vscode.commands.registerCommand(PUBLIC_COMMANDS.showDiagnostics, () =>
       showDiagnostics(context, provider, reportOutputChannel()),
     ),
-    vscode.commands.registerCommand("nanBuilders.copyDiagnostics", () => copyDiagnostics(context, provider)),
-    vscode.commands.registerCommand("nanBuilders.setReasoningEffort", () => setModelReasoningEffort(provider)),
-    vscode.commands.registerCommand("nanBuilders.setCompletionModel", () => setCompletionModel(provider)),
-    vscode.commands.registerCommand("nanBuilders.switchProfile", () =>
+    vscode.commands.registerCommand(PUBLIC_COMMANDS.copyDiagnostics, () => copyDiagnostics(context, provider)),
+    vscode.commands.registerCommand(PUBLIC_COMMANDS.setReasoningEffort, () => setModelReasoningEffort(provider)),
+    vscode.commands.registerCommand(PUBLIC_COMMANDS.setCompletionModel, () => setCompletionModel(provider)),
+    vscode.commands.registerCommand(PUBLIC_COMMANDS.switchProfile, () =>
       switchActiveProfile(provider, () => refreshAccountUsage({ force: true })),
     ),
-    vscode.commands.registerCommand("nanBuilders.showUsage", () => {
+    vscode.commands.registerCommand(PUBLIC_COMMANDS.showUsage, () => {
       const picker = vscode.window.createQuickPick<vscode.QuickPickItem>();
       picker.title = "NaN Builders usage";
       picker.placeholder = "Account-wide credit usage, billing posture, and this extension's local history.";
@@ -397,6 +417,9 @@ export function activate(context: vscode.ExtensionContext): {
       }
       if (event.affectsConfiguration("nanBuilders.completionModel")) {
         syncInlineCompletions();
+        // Reflect the configured completion model immediately; usage resets
+        // because the previous token total belonged to the old model.
+        modelStatusBar.update(currentCompletionModel());
       }
       if (event.affectsConfiguration("nanBuilders.maxParallelRequests")) {
         slotQueues.refresh();
@@ -429,7 +452,7 @@ export function activate(context: vscode.ExtensionContext): {
         showWarningMessage: (message, ...actions) => vscode.window.showWarningMessage(message, ...actions),
         onAction: (action) => {
           void vscode.commands.executeCommand(
-            action === SHOW_DIAGNOSTICS_ACTION ? "nanBuilders.showDiagnostics" : "nanBuilders.manage",
+            action === SHOW_DIAGNOSTICS_ACTION ? PUBLIC_COMMANDS.showDiagnostics : PUBLIC_COMMANDS.manage,
           );
         },
       });
@@ -646,7 +669,7 @@ async function showAvailableModels(provider: NanChatModelProvider): Promise<void
       MANAGE_PROVIDER_ACTION,
     );
     if (choice === MANAGE_PROVIDER_ACTION) {
-      await vscode.commands.executeCommand("nanBuilders.manage");
+      await vscode.commands.executeCommand(PUBLIC_COMMANDS.manage);
     }
     return;
   }
@@ -1047,7 +1070,7 @@ async function switchActiveProfile(
       MANAGE_PROVIDER_ACTION,
     );
     if (choice === MANAGE_PROVIDER_ACTION) {
-      await vscode.commands.executeCommand("nanBuilders.manage");
+      await vscode.commands.executeCommand(PUBLIC_COMMANDS.manage);
     }
     return;
   }
@@ -1667,7 +1690,7 @@ async function warnLowCredits(remaining: RemainingCredits): Promise<void> {
     SHOW_USAGE_ACTION,
   );
   if (choice === SHOW_USAGE_ACTION) {
-    await vscode.commands.executeCommand("nanBuilders.showUsage");
+    await vscode.commands.executeCommand(PUBLIC_COMMANDS.showUsage);
   }
 }
 

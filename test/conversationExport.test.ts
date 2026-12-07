@@ -86,6 +86,53 @@ test("redactSensitive keeps single-word and already-redacted values stable (#430
   assert.equal(redactSensitive('password=[REDACTED]'), "password=[REDACTED]");
 });
 
+test("redactSensitive does not let secrets survive after a literal [REDACTED] marker (#449)", () => {
+  // Acceptance criterion: a secret following a marker is redacted in exports.
+  const exported = redactSensitive("token=[REDACTED] sk-FAKE1234567890abcdef");
+  assert.ok(!exported.includes("sk-FAKE1234567890abcdef"));
+  // Glued value: the marker must not shield the rest of the value.
+  assert.equal(redactSensitive("token=[REDACTED]hunter2"), "token=[REDACTED]");
+  // Space-separated secret after the marker (markerSkip used to leak it).
+  assert.equal(redactSensitive("password=[REDACTED] hunter2"), "password=[REDACTED]");
+  assert.equal(redactSensitive("api_key=[REDACTED] abcdef123456"), "api_key=[REDACTED]");
+  // JSON-quoted shape.
+  assert.equal(
+    redactSensitive('{"password": "[REDACTED] hunter2"}'),
+    '{"password=[REDACTED]"}'
+  );
+  // Bare markers stay stable (no double-marking).
+  assert.equal(redactSensitive("password=[REDACTED]"), "password=[REDACTED]");
+});
+
+test("redactSensitive marker-trail guard: newline, multi-token, brackets, colon form (#449 review)", () => {
+  // (a) The guard separator must not cross newlines: trailing prose on the
+  // next line survives untouched.
+  const multiline = "api_key=[REDACTED]\nThe remaining text mentions the key";
+  assert.equal(redactSensitive(multiline), multiline);
+  // (b) Multi-token secrets after the marker are fully collapsed.
+  assert.equal(
+    redactSensitive("password=[REDACTED] hunter2 more words"),
+    "password=[REDACTED]"
+  );
+  // (c) Secret fragments containing bracket characters are covered.
+  assert.equal(
+    redactSensitive("password=[REDACTED] pass[word]"),
+    "password=[REDACTED]"
+  );
+  // (d) Colon form for generic keywords (secret/token) is covered too.
+  assert.equal(redactSensitive("token: [REDACTED] hunter2"), "token=[REDACTED]");
+  assert.equal(redactSensitive("secret: [REDACTED] x"), "secret=[REDACTED]");
+  assert.equal(
+    redactSensitive('token: "[REDACTED] hunter2"'),
+    'token=[REDACTED]"'
+  );
+  // Chains of already-applied markers collapse to a single marker.
+  assert.equal(
+    redactSensitive("api_key=[REDACTED_TOKEN] [REDACTED_TOKEN]"),
+    "api_key=[REDACTED]"
+  );
+});
+
 test("redactSensitive leaves ordinary prose unchanged (#396)", () => {
   const input =
     "We discuss tokenization, secrets management, and API design without pasting credentials.";
@@ -253,6 +300,7 @@ test("ConversationRecorder preserves timestamp from record call", () => {
   // ISO timestamps are valid and contain T
   assert.ok(snapshot.timestamp.includes("T"));
 });
+
 test("formatConversationHtml generates a self-contained HTML document (#471)", () => {
   const snapshot = makeSnapshot([
     { role: "user", text: "Hello" },
@@ -299,4 +347,3 @@ test("formatConversationHtml with empty turns still renders header (#471)", () =
   assert.ok(html.startsWith("<!DOCTYPE html>"));
   assert.ok(html.includes(MODEL_ID));
 });
-

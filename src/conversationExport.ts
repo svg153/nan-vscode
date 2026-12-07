@@ -67,10 +67,37 @@ export function redactSensitive(text: string): string {
   // 1. JSON-style quoted keys ("client_secret": "...") — the keyword must be
   //    followed by a quote, so prose colons never match here.
   // 2. Unquoted strict keywords with `:` or `=`.
-  // 3. Generic keywords (secret, token) with `=` only, so prose like
-  //    "Latency token: 500ms" or "The secret: ..." is not mangled.
+  // 3. Generic keywords (secret, token) with `:` or `=`, but only when the
+  //    value starts with a literal redaction marker (marker-trail guard
+  //    below), so prose like "Latency token: 500ms" or "The secret: ..."
+  //    is not mangled.
   const strictSecretKeys = "password|passwd|pwd|client_secret|api_?key|access_key|secret_key|private_key|access_token|auth_token";
   const markerSkip = "(?!['\"]?\\[REDACTED)";
+  // Marker-trail guard (#449): markerSkip keeps bare `[REDACTED]` values
+  // stable, but it also let a secret that follows a literal marker survive
+  // (e.g. `password=[REDACTED] hunter2`). Collapse a secret-key value that
+  // starts with a redaction marker and continues with extra content on the
+  // SAME line — glued or space-separated, single- or multi-token — into a
+  // single marker. Review fixes (#449): the separator is `[ \t]+` (never
+  // crosses newlines), the trailing run consumes tokens up to a structural
+  // delimiter (`,` `}` `"` `'` or end of line) so brackets like
+  // `pass[word]` are covered too, and complete `[...]` groups are consumed
+  // whole so chains of already-applied markers collapse cleanly.
+  const markerTail =
+    "(?:[^\\s\"',}\\]]+|(?:[ \\t]+(?:\\[[^\\]\\n]*\\]|[^\\n,}\\\"']+))+)";
+  const markerValue = `\\[REDACTED(?:_[A-Z_]+)?\\]${markerTail}`;
+  redacted = redacted.replace(
+    new RegExp(`\\b(${strictSecretKeys}|secret|token)\\s*['"]\\s*[:=]\\s*['"]?${markerValue}`, "gi"),
+    "$1=[REDACTED]"
+  );
+  redacted = redacted.replace(
+    new RegExp(`\\b(${strictSecretKeys})\\s*[:=]\\s*['"]?${markerValue}`, "gi"),
+    "$1=[REDACTED]"
+  );
+  redacted = redacted.replace(
+    new RegExp(`\\b(secret|token)\\s*[:=]\\s*['"]?${markerValue}`, "gi"),
+    "$1=[REDACTED]"
+  );
   // Full quoted-value rules (#430), applied before the partial rules below:
   // match the ENTIRE quoted string (spaces, commas, punctuation included) so
   // `"password": "hunter2 with space"` is not redacted only up to the first
@@ -128,6 +155,7 @@ export function formatConversationMarkdown(snapshot: ConversationSnapshot): stri
   return lines.join("\n");
 }
 
+/** Records the latest conversation for export. */
 /** Escapes HTML special characters so conversation content can never inject markup (#471). */
 function escapeHtml(text: string): string {
   return text
@@ -194,6 +222,7 @@ export function formatConversationHtml(snapshot: ConversationSnapshot): string {
 }
 
 /** Records the latest conversation for export. */
+
 export class ConversationRecorder {
   private latest: ConversationSnapshot | undefined;
 
