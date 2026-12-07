@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { DEFAULT_API_BASE_URL, SECRET_API_KEY } from "./constants";
+import { COMMAND_TITLES, DEFAULT_API_BASE_URL, PUBLIC_COMMANDS, SECRET_API_KEY } from "./constants";
 import { timeoutMilliseconds, withDeadline } from "./deadline";
 import { diagnostic } from "./diagnostics";
 import { recordAuditEvent } from "./auditEvents";
@@ -84,6 +84,7 @@ import {
   readBoundedResponseText,
 } from "./responseBody";
 import { isAbortError } from "./errors";
+import { escapeMarkdown } from "./usagePresentation";
   import {
     ConversationRecorder,
     ConversationSnapshot,
@@ -168,25 +169,30 @@ export function isHelpRequest(messages: readonly vscode.LanguageModelChatRequest
   return HELP_REQUEST_PATTERN.test(messageText(last).trim());
 }
 
-/** Static capability overview reported for `/help` and `/capabilities`. */
+/**
+ * Static capability overview reported for `/help` and `/capabilities`.
+ *
+ * Commands are listed by their contributed title, because the Command Palette
+ * matches titles and not ids — telling a user to run `nanBuilders.manage`
+ * sends them to a search that returns nothing (#598). The list is derived from
+ * `PUBLIC_COMMANDS` + `COMMAND_TITLES` so a new command cannot be omitted.
+ * Model ids come from the gateway and are escaped: they are interpolated into
+ * Markdown that Copilot Chat renders (#598).
+ */
 export function buildHelpOverview(modelIds: readonly string[]): string {
+  const commands = (Object.keys(PUBLIC_COMMANDS) as (keyof typeof PUBLIC_COMMANDS)[]).map(
+    (key) => `- \`NaN Builders: ${COMMAND_TITLES[key]}\``,
+  );
   const lines = [
     "**NaN Builders** — provider capabilities (local overview, no gateway call)",
     "",
     "### Models",
-    ...(modelIds.length > 0 ? modelIds.map((id) => `- ${id}`) : ["- (no models discovered yet; run 'NaN Builders: Refresh Models')"]),
+    ...(modelIds.length > 0
+      ? modelIds.map((id) => `- ${escapeMarkdown(id)}`)
+      : ["- (no models discovered yet; run 'NaN Builders: Refresh Models')"]),
     "",
     "### Commands",
-    "- `nanBuilders.manage` — Manage API key and profiles",
-    "- `nanBuilders.refreshModels` — Re-run model discovery",
-    "- `nanBuilders.testConnection` — Verify the endpoint with the stored key",
-    "- `nanBuilders.showModels` — List available chat models",
-    "- `nanBuilders.showDiagnostics` — Open the diagnostics output channel",
-    "- `nanBuilders.copyDiagnostics` — Copy recent diagnostics to the clipboard",
-    "- `nanBuilders.setReasoningEffort` — Set per-model reasoning effort",
-    "- `nanBuilders.setCompletionModel` — Choose the inline completion model",
-    "- `nanBuilders.switchProfile` — Switch the active API profile",
-    "- `nanBuilders.showUsage` — Show credit usage from the status bar",
+    ...commands,
     "",
     "### Limits",
     `- Up to ${DEFAULT_MAX_PARALLEL_REQUESTS} concurrent requests; extra requests queue.`,

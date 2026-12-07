@@ -50,6 +50,33 @@ export const PUBLIC_COMMANDS = {
   exportConversationJsonl: "nanBuilders.exportConversationJsonl",
   toggleInlineCompletions: "nanBuilders.toggleInlineCompletions",
 } as const;
+
+/**
+ * Contributed title for every public command, without its category prefix.
+ * Kept beside PUBLIC_COMMANDS so a command cannot be documented by raw id
+ * alone (the Command Palette does not match ids), and so the in-chat help
+ * cannot silently omit a command. test/publicCommandsGuard.test.ts checks
+ * every entry against contributes.commands in package.json.
+ */
+export const COMMAND_TITLES: Record<keyof typeof PUBLIC_COMMANDS, string> = {
+  manage: "Manage Provider",
+  refreshModels: "Refresh Models",
+  setReasoningEffort: "Set Model Reasoning Effort",
+  setCompletionModel: "Set Inline Completion Model",
+  switchProfile: "Switch Active Profile",
+  showUsage: "Show Usage",
+  showModels: "Show Available Models",
+  testConnection: "Test Connection",
+  showDiagnostics: "Show Diagnostics",
+  copyDiagnostics: "Copy Diagnostics Report",
+  showAuditEvents: "Show Audit Events",
+  exportDiagnosticsBundle: "Export Sanitized Diagnostics Bundle",
+  exportConversation: "Export Conversation as Markdown",
+  exportConversationHtml: "Export Conversation as HTML",
+  exportConversationJsonl: "Export Conversation as JSON Lines",
+  toggleInlineCompletions: "Toggle Inline Completions",
+} as const;
+
 export const DEFAULT_API_BASE_URL = "https://api.nan.builders/v1";
 export const NAN_DASHBOARD_URL = "https://cloud.nan.builders";
 export const NAN_DOCS_URL = "https://nan.builders/docs";
