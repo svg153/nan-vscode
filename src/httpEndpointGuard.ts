@@ -78,6 +78,14 @@ export class HttpEndpointGuard implements HttpEndpointAuthorizer {
   }
 }
 
+/**
+ * Official hosts an API key may be sent to without asking. The default base URL
+ * is the bare NaN gateway; everything else must be confirmed once, because a
+ * workspace-scoped `nanBuilders.apiBaseUrl` could otherwise point the key at a
+ * host the user never chose (#550).
+ */
+const OFFICIAL_HOSTS: ReadonlySet<string> = new Set(["api.nan.builders"]);
+
 export function remoteHttpEndpoint(baseUrl: string): string | undefined {
   let url: URL;
   try {
@@ -87,12 +95,22 @@ export function remoteHttpEndpoint(baseUrl: string): string | undefined {
   }
 
   const hostname = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
-  if (url.protocol !== "http:" || isLoopbackHost(hostname)) {
+  if (isLoopbackHost(hostname)) {
     return undefined;
   }
 
   const pathname = url.pathname.replace(/\/+$/, "");
-  return `${url.origin}${pathname}`;
+  const endpoint = `${url.origin}${pathname}`;
+
+  // Plain HTTP is always confirmed; HTTPS only when the host is not the official
+  // gateway, so the default configuration never prompts.
+  if (url.protocol === "http:") {
+    return endpoint;
+  }
+  if (url.protocol === "https:" && !OFFICIAL_HOSTS.has(hostname)) {
+    return endpoint;
+  }
+  return undefined;
 }
 
 function isLoopbackHost(hostname: string): boolean {

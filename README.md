@@ -83,7 +83,7 @@ Available settings:
 
 | Setting | Default | Purpose |
 | --- | --- | --- |
-| `nanBuilders.apiBaseUrl` | `https://api.nan.builders/v1` | OpenAI-compatible API base URL. Change only for development or trusted compatible servers. |
+| `nanBuilders.apiBaseUrl` | `https://api.nan.builders/v1` | OpenAI-compatible API base URL, window-scoped so each workspace can target its own gateway. Any endpoint other than the official HTTPS host asks for consent once before the API key is sent. |
 | `nanBuilders.modelCacheSeconds` | `300` | Model discovery cache duration. |
 | `nanBuilders.showStatusBar` | `true` | Show usage in the status bar: plan-credit usage % when an API key is configured, otherwise local session usage. |
 | `nanBuilders.lowCreditWarningPercent` | `10` | Warn once when remaining plan credits fall to this percentage or below, with a **Show Usage** action; the status bar switches to a warning style while credits stay low. `0` disables. Ignored when the usage report has no remaining credits or no known allowance. |
@@ -183,7 +183,7 @@ Whatever level is chosen is remapped to the closest documented level for that mo
 
 Run **NaN Builders: Set Model Reasoning Effort** from the Command Palette, pick a model, then pick a level (or reset it to `auto`). The current level is shown in the model tooltip and in the selection UI description.
 
-When `nanBuilders.apiBaseUrl` uses non-loopback `http:`, the extension asks before sending the stored API key. The decision is remembered for that endpoint until the extension session ends and covers model discovery, chat, account usage, and inline completions. A declined endpoint stays blocked without repeating the prompt; changing the endpoint clears declined decisions. Canceling prevents the request; HTTPS and loopback HTTP endpoints do not prompt.
+When the effective `nanBuilders.apiBaseUrl` points anywhere other than the official HTTPS gateway or loopback, the extension asks before sending the stored API key — that covers any non-loopback `http:` **and** any HTTPS host that is not `api.nan.builders`, because the setting is window-scoped and a workspace can point it elsewhere. The decision is remembered for that endpoint until the extension session ends and covers model discovery, chat, account usage, and inline completions. A declined endpoint stays blocked without repeating the prompt; changing the endpoint clears declined decisions. Canceling prevents the request; the official gateway and loopback endpoints never prompt.
 
 ### Recipe: custom OpenAI-compatible server with auto-discovery
 
