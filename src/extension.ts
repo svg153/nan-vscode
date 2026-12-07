@@ -10,6 +10,7 @@ import {
   describeClearKeyPrompt,
 } from "./destructivePrompt";
 import { classifyValidationError, VALIDATION_PROGRESS_TITLE } from "./keyValidation";
+import { describeModelAvailability } from "./modelAvailability";
 import { collectDiagnosticsBundle, DIAGNOSTICS_BUNDLE_SAVED_MESSAGE } from "./diagnosticsBundle";
 import { HttpEndpointConsentDeniedError, HttpEndpointGuard } from "./httpEndpointGuard";
 import { NanInlineCompletionProvider } from "./inlineCompletionProvider";
@@ -398,6 +399,17 @@ export function activate(context: vscode.ExtensionContext): {
           },
           () => provider.probeConfiguredKey(),
         );
+        const guidance = describeModelAvailability({
+          keyPresent: true,
+          discoveryFailed: false,
+          discoveredCount: modelIds.length,
+          offeredCount: modelIds.length,
+        });
+        // Zero models is a blocked state, not a refresh (#597).
+        if (guidance) {
+          void vscode.window.showWarningMessage(guidance.message);
+          return;
+        }
         void vscode.window.showInformationMessage(
           `NaN Builders model list refreshed: ${modelIds.length} model${modelIds.length === 1 ? "" : "s"} available.`,
         );
@@ -605,7 +617,24 @@ async function setModelReasoningEffort(provider: NanChatModelProvider): Promise<
     .map((model) => ({ model, ladder: getKnownModel(model.id)?.reasoningEffortValues ?? [] }))
     .filter((entry) => entry.ladder.length > 0);
   if (selectable.length === 0) {
-    vscode.window.showInformationMessage("No NaN Builders models with selectable reasoning effort are available (configure an API key first).");
+    // An empty catalog is not necessarily a missing key: discovery may have
+    // failed, or every model may lack a documented ladder (#597). Models that
+    // exist but expose no ladder get their own message, because that is a model
+    // property rather than a configuration problem.
+    const guidance =
+      models.length === 0
+        ? describeModelAvailability({
+            keyPresent: (await provider.configuredCredential()).apiKey !== undefined,
+            discoveryFailed: provider.discoveryError() !== undefined,
+            discoveredCount: 0,
+            offeredCount: 0,
+          })
+        : undefined;
+    vscode.window.showInformationMessage(
+      guidance?.message ??
+        "No NaN Builders models with selectable reasoning effort are available. " +
+          "The offered models use their own reasoning policy.",
+    );
     return;
   }
   const modelPick = await vscode.window.showQuickPick(
@@ -1089,9 +1118,21 @@ async function manageProvider(
         // A live /models call: show progress and allow cancelling, like every
         // other network action in this extension (#596).
         const count = await withKeyValidationProgress((token) => provider.validateConfiguredKey(token));
-        vscode.window.showInformationMessage(
-          `NaN Builders API key saved for the ${scope}. ${count} model IDs are currently available to this API key.`,
-        );
+        // "N model IDs are available" for N = 0 reads as success while nothing
+        // is usable, so a zero result reports the blocker instead (#597).
+        const guidance = describeModelAvailability({
+          keyPresent: true,
+          discoveryFailed: false,
+          discoveredCount: count,
+          offeredCount: count,
+        });
+        if (guidance) {
+          vscode.window.showWarningMessage(`NaN Builders API key saved for the ${scope}. ${guidance.message}`);
+        } else {
+          vscode.window.showInformationMessage(
+            `NaN Builders API key saved for the ${scope}. ${count} model IDs are currently available to this API key.`,
+          );
+        }
         await onKeyChanged?.();
       } catch (error) {
         const outcome = classifyValidationError(error, VALIDATION_PREDICATES);
