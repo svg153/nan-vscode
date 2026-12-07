@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildAvailableModelPickItems, formatTokenCount } from "../src/availableModelPicker";
+import { capabilityBadges, compactTokens } from "../src/modelBadges";
 
 const MODELS = [
   {
@@ -29,9 +30,9 @@ test("buildAvailableModelPickItems formats context and capability hints", () => 
     ["glm5.3-flash", "qwen3.6"],
   );
   assert.equal(items[0].label, "GLM 5.3 Flash");
-  assert.equal(items[0].description, "glm5.3-flash · 1,048,576 context");
+  assert.equal(items[0].description, "glm5.3-flash · 1M ctx · tools · vision");
   assert.equal(items[0].detail, "32,768 max output · image input · tool calling");
-  assert.equal(items[1].description, "qwen3.6 · 262,144 context");
+  assert.equal(items[1].description, "qwen3.6 · 262.1K ctx · costlier");
   assert.equal(
     items[1].detail,
     "65,536 max output · text-only input · no tool calling · larger model (costs more per token)",
@@ -49,7 +50,7 @@ test("buildAvailableModelPickItems uses the id when the model has no name", () =
     },
   ]);
   assert.equal(items[0].label, "kimi-k3");
-  assert.equal(items[0].description, "131,072 context");
+  assert.equal(items[0].description, "131.1K ctx");
 });
 
 test("buildAvailableModelPickItems drops blank and duplicate ids", () => {
@@ -74,4 +75,17 @@ test("formatTokenCount is locale-independent and clamps negatives", () => {
   assert.equal(formatTokenCount(1_048_576), "1,048,576");
   assert.equal(formatTokenCount(12_345.6), "12,346");
   assert.equal(formatTokenCount(-1), "0");
+});
+
+test("capabilityBadges never invents a capability it does not know (#555)", () => {
+  assert.deepEqual(capabilityBadges({}), [], "no metadata means no badges");
+  assert.deepEqual(capabilityBadges({ contextWindow: 200_000 }), ["200K ctx"]);
+  assert.deepEqual(
+    capabilityBadges({ contextWindow: 200_000, toolCalling: true, imageInput: true }),
+    ["200K ctx", "tools", "vision"],
+  );
+  assert.deepEqual(capabilityBadges({ toolCalling: false, imageInput: false }), []);
+  assert.equal(compactTokens(1_048_576), "1M");
+  assert.equal(compactTokens(262_144), "262.1K");
+  assert.equal(compactTokens(999), "999");
 });

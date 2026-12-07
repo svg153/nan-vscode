@@ -4,6 +4,8 @@
  * Kept free of `vscode` imports so the rows can be unit tested without a host.
  */
 
+import { capabilityBadges } from "./modelBadges";
+
 /** One discovered chat model as the picker needs it. */
 export interface AvailableModelOption {
   readonly id: string;
@@ -40,9 +42,13 @@ export function buildAvailableModelPickItems(
     }
     seen.add(id);
     const name = model.name?.trim() || id;
+    // Badges on the collapsed line so two models can be compared without
+    // expanding each row (#555).
+    const badges = capabilityBadges(model);
     const description = [
       name === id ? undefined : id,
-      `${formatTokenCount(model.contextWindow)} context`,
+      ...badges,
+      ...(badges.length === 0 ? [`${formatTokenCount(model.contextWindow)} context`] : []),
     ]
       .filter((part): part is string => Boolean(part))
       .join(" · ");
