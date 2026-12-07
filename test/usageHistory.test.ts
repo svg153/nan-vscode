@@ -64,3 +64,32 @@ test("shows inline completion usage alongside chat usage for the same day", () =
     ),
   );
 });
+
+
+test("addUsage keeps the normalized order when a new model row is inserted (#560)", () => {
+  const history: DailyUsage[] = [
+    { date: "2026-12-07", modelId: "zeta", requests: 1, promptTokens: 1, completionTokens: 1 },
+    { date: "2026-12-07", modelId: "alpha", requests: 1, promptTokens: 1, completionTokens: 1 },
+    { date: "2026-12-06", modelId: "zeta", requests: 1, promptTokens: 1, completionTokens: 1 },
+  ];
+  const next = addUsage(history, "mid", { prompt_tokens: 2, completion_tokens: 3 }, "2026-12-07");
+
+  assert.deepEqual(
+    next.map((row) => row.date + "/" + row.modelId),
+    ["2026-12-07/alpha", "2026-12-07/mid", "2026-12-07/zeta", "2026-12-06/zeta"],
+  );
+});
+
+test("addUsage caps the history at the row limit after an insert (#560)", () => {
+  const full: DailyUsage[] = Array.from({ length: 1000 }, (_, index) => ({
+    date: "2026-12-07",
+    modelId: "model-" + String(index).padStart(4, "0"),
+    requests: 1,
+    promptTokens: 1,
+    completionTokens: 1,
+  }));
+  const next = addUsage(full, "brand-new", { prompt_tokens: 1, completion_tokens: 1 }, "2026-12-07");
+
+  assert.equal(next.length, 1000);
+  assert.ok(next.some((row) => row.modelId === "brand-new"));
+});
