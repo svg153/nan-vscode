@@ -1653,6 +1653,10 @@ async function diagnosticsInput(
       .map((key) => parseProfileModelAssignment(key))
       .filter((assignment): assignment is { profileId: string; modelId: string } => assignment !== undefined),
     failover: provider.failoverState(),
+    requestMetrics: {
+      queue: provider.metrics().queueSummary(),
+      failover: provider.metrics().failoverSummary(),
+    },
   };
 }
 
