@@ -39,6 +39,7 @@
     "onLanguageModelChatProvider:nan-builders",
     "onCommand:nanBuilders.manage",
     "onCommand:nanBuilders.refreshModels",
+    "onCommand:nanBuilders.setReasoningEffort",
     "onCommand:nanBuilders.showUsage",
     "onCommand:nanBuilders.showModels",
     "onCommand:nanBuilders.testConnection",
