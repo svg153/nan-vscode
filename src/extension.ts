@@ -6,8 +6,14 @@ import { NanInlineCompletionProvider } from "./inlineCompletionProvider";
 import { buildCompletionModelPickItems, completionModelFromPick } from "./completionModelPicker";
 import { buildAvailableModelPickItems, type AvailableModelOption } from "./availableModelPicker";
 import { buildProfilePickItems, profileFromPick } from "./profilePicker";
+import { ModelStatusBar } from "./modelStatusBar";
 import { NanChatModelProvider, ModelDiscoveryError } from "./provider";
-import { formatConversationHtml, formatConversationMarkdown } from "./conversationExport";
+import {
+  HTML_EXPORT,
+  MARKDOWN_EXPORT,
+  exportConversation,
+  type ConversationExportHost,
+} from "./conversationExportCommand";
 import { collectDiagnostics, DIAGNOSTICS_COPIED_MESSAGE, formatClipboardReport, formatConnectionOk, formatConnectionWarning, selectHostModels, type DiagnosticsInput } from "./providerDiagnostics";
 import {
   AUTO_EFFORT,
@@ -187,6 +193,20 @@ export function activate(context: vscode.ExtensionContext): {
   }, endpointGuard);
   const usage = new UsageTracker(context.globalState, account);
   diagnostic("activate.usageTracker.created");
+  // Active model + context budget (#472). Every recorded use (chat and inline
+  // completion) flows through this wrapper so the bar refreshes in place after
+  // each request without a window restart.
+  // Seeded with the configured completion model so the bar is visible from
+  // activation instead of waiting for the first request or a settings edit
+  // (#488).
+  const modelStatusBar = new ModelStatusBar(currentCompletionModel());
+  context.subscriptions.push(modelStatusBar);
+  const usageWithModelBar: Pick<UsageTracker, "record"> = {
+    record: async (modelId, requestUsage) => {
+      await usage.record(modelId, requestUsage);
+      modelStatusBar.update(modelId, requestUsage);
+    },
+  };
   // One set of slots per API key, shared by chat and inline completions so the
   // gateway's per-key concurrency limit holds across both paths.
   const slotQueues = new SlotQueueRegistry(() =>
@@ -196,7 +216,7 @@ export function activate(context: vscode.ExtensionContext): {
         .get<number>("maxParallelRequests", DEFAULT_MAX_PARALLEL_REQUESTS),
     ),
   );
-  const provider = new NanChatModelProvider(context, usage, endpointGuard, slotQueues);
+  const provider = new NanChatModelProvider(context, usageWithModelBar, endpointGuard, slotQueues);
   let inlineStartupGate: (() => Promise<void>) | undefined;
   let inlineTestSource: vscode.CancellationTokenSource | undefined;
   let inlineRegistrationSelector: vscode.DocumentSelector | undefined;
@@ -217,7 +237,7 @@ export function activate(context: vscode.ExtensionContext): {
     inlineSecrets,
     endpointGuard,
     slotQueues,
-    usage,
+    usageWithModelBar,
   );
   const registerInlineCompletions = (selector: vscode.DocumentSelector): vscode.Disposable => {
     inlineRegistrationSelector = selector;
@@ -384,42 +404,12 @@ export function activate(context: vscode.ExtensionContext): {
       picker.onDidHide(() => picker.dispose());
       picker.show();
     }),
-          vscode.commands.registerCommand("nanBuilders.exportConversation", async () => {
-            const snapshot = provider.getLatestConversation();
-            if (!snapshot) {
-              vscode.window.showWarningMessage("No conversation to export yet. Start a chat first.");
-              return;
-            }
-            const markdown = formatConversationMarkdown(snapshot);
-            const uri = await vscode.window.showSaveDialog({
-              defaultUri: vscode.Uri.file(`conversation-${Date.now()}.md`),
-              filters: { Markdown: ["md"] },
-              saveLabel: "Export",
-            });
-            if (!uri) {
-              return;
-            }
-            await vscode.workspace.fs.writeFile(uri, Buffer.from(markdown, "utf-8"));
-            vscode.window.showInformationMessage(`Conversation exported to ${uri.fsPath}`);
-          }),
-          vscode.commands.registerCommand("nanBuilders.exportConversationHtml", async () => {
-            const snapshot = provider.getLatestConversation();
-            if (!snapshot) {
-              vscode.window.showWarningMessage("No conversation to export yet. Start a chat first.");
-              return;
-            }
-            const html = formatConversationHtml(snapshot);
-            const uri = await vscode.window.showSaveDialog({
-              defaultUri: vscode.Uri.file(`conversation-${Date.now()}.html`),
-              filters: { HTML: ["html"] },
-              saveLabel: "Export",
-            });
-            if (!uri) {
-              return;
-            }
-            await vscode.workspace.fs.writeFile(uri, Buffer.from(html, "utf-8"));
-            vscode.window.showInformationMessage(`Conversation exported to ${uri.fsPath}`);
-          }),
+          vscode.commands.registerCommand("nanBuilders.exportConversation", () =>
+            exportConversation(exportHost(provider), MARKDOWN_EXPORT),
+          ),
+          vscode.commands.registerCommand("nanBuilders.exportConversationHtml", () =>
+            exportConversation(exportHost(provider), HTML_EXPORT),
+          ),
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration("nanBuilders")) {
         provider.refresh();
@@ -427,6 +417,9 @@ export function activate(context: vscode.ExtensionContext): {
       }
       if (event.affectsConfiguration("nanBuilders.completionModel")) {
         syncInlineCompletions();
+        // Reflect the configured completion model immediately; usage resets
+        // because the previous token total belonged to the old model.
+        modelStatusBar.update(currentCompletionModel());
       }
       if (event.affectsConfiguration("nanBuilders.maxParallelRequests")) {
         slotQueues.refresh();
@@ -1699,6 +1692,22 @@ async function warnLowCredits(remaining: RemainingCredits): Promise<void> {
   if (choice === SHOW_USAGE_ACTION) {
     await vscode.commands.executeCommand(PUBLIC_COMMANDS.showUsage);
   }
+}
+
+/** Bridges the export flow to the real VS Code dialogs and file system. */
+function exportHost(provider: NanChatModelProvider): ConversationExportHost {
+  return {
+    getLatestConversation: () => provider.getLatestConversation(),
+    showSaveDialog: (dialog) =>
+      vscode.window.showSaveDialog({
+        defaultUri: vscode.Uri.file(dialog.defaultFileName),
+        filters: { [dialog.filterName]: [dialog.extension] },
+        saveLabel: dialog.saveLabel,
+      }),
+    writeFile: (uri, data) => vscode.workspace.fs.writeFile(uri, data),
+    showWarningMessage: (message) => vscode.window.showWarningMessage(message),
+    showInformationMessage: (message) => vscode.window.showInformationMessage(message),
+  };
 }
 
 function errorMessage(error: unknown): string {

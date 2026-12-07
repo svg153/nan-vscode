@@ -32,6 +32,58 @@ export interface ConversationSnapshot {
   turns: ConversationTurn[];
 }
 
+/**
+ * Query/fragment parameter names checked inside URLs (#489). `key`, `auth`
+ * and `sig` are also ordinary documentation words, so they are shape-gated
+ * below instead of redacted by name alone.
+ */
+const URL_CREDENTIAL_PARAMS =
+  "api[_-]?key|access[_-]?key|secret[_-]?key|private[_-]?key|token|access[_-]?token|refresh[_-]?token|" +
+  "id[_-]?token|auth[_-]?token|authorization|bearer|password|passwd|pwd|secret|client[_-]?secret|signature|key|auth|sig";
+
+/** Parameter names that are a credential whatever their value looks like. */
+const URL_ALWAYS_REDACTED_PARAMS = new Set([
+  "apikey",
+  "accesskey",
+  "secretkey",
+  "privatekey",
+  "token",
+  "accesstoken",
+  "refreshtoken",
+  "idtoken",
+  "authtoken",
+  "authorization",
+  "bearer",
+  "password",
+  "passwd",
+  "pwd",
+  "secret",
+  "clientsecret",
+  "signature",
+]);
+
+/** Vendor prefixes from the key: value policy, reused for the URL shape gate. */
+const SECRET_VENDOR_PREFIX = /^(?:sk-|ghp_|gho_|ghu_|ghs_|ghr_|glpat-|github_pat_|xox[baprs]?|AIza)/;
+
+function normalizeUrlParam(name: string): string {
+  return name.toLowerCase().replace(/[_-]/g, "");
+}
+
+/**
+ * Shape gate from the URL policy (#489): a value counts as a credential when it
+ * is at least 8 characters and is either vendor-prefixed or mixes letters and
+ * digits. Keeps documentation URLs such as `?key=value` readable.
+ */
+function isSecretShapedValue(value: string): boolean {
+  if (value.length < 8) {
+    return false;
+  }
+  if (SECRET_VENDOR_PREFIX.test(value)) {
+    return true;
+  }
+  return /[A-Za-z]/.test(value) && /\d/.test(value);
+}
+
 /** Redacts sensitive patterns from text (API keys, tokens, secrets). */
 export function redactSensitive(text: string): string {
   // Common API key patterns: sk-..., key-..., token patterns
@@ -62,15 +114,67 @@ export function redactSensitive(text: string): string {
   redacted = redacted.replace(/\b[a-zA-Z0-9]{40,}\b/g, "[REDACTED_TOKEN]");
   // Bearer tokens
   redacted = redacted.replace(/Bearer\s+[a-zA-Z0-9._-]+/gi, "Bearer [REDACTED]");
+  // Credentials embedded in URLs (#489). The ADR excludes URLs from the
+  // marker-less key: value policy, but a pasted connection string is a common
+  // export shape, so URLs get their own, narrower rules:
+  // 1. userinfo (user:password@host) is always withheld; the scheme and the host
+  //    stay readable so the report still identifies the endpoint.
+  redacted = redacted.replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/?#@]+@/gi, "$1[REDACTED]@");
+  // 2. credential query/fragment parameters. Only "?key=", "&key=" and "#key="
+  //    are matched, so prose like "key=value" is left to the strict-key rules
+  //    below. Values stop at "&" and "#" so the rest of the URL survives.
+  redacted = redacted.replace(
+    new RegExp(`([?&#](?:${URL_CREDENTIAL_PARAMS})=)([^&#\\s"'` + "'" + `<>)\\]]+)`, "gi"),
+    (match, prefix, value) => {
+      if (/\[REDACTED/.test(value)) {
+        return match;
+      }
+      const name = normalizeUrlParam(prefix.replace(/^[?&#]/, "").replace(/=$/, ""));
+      if (URL_ALWAYS_REDACTED_PARAMS.has(name) || isSecretShapedValue(value)) {
+        return `${prefix}[REDACTED]`;
+      }
+      return match;
+    }
+  );
   // Secret-adjacent key=value pairs (#396). Three rules (each skips values
   // that are already redaction markers, so earlier rules never double-mark):
   // 1. JSON-style quoted keys ("client_secret": "...") — the keyword must be
   //    followed by a quote, so prose colons never match here.
   // 2. Unquoted strict keywords with `:` or `=`.
-  // 3. Generic keywords (secret, token) with `=` only, so prose like
-  //    "Latency token: 500ms" or "The secret: ..." is not mangled.
+  // 3. Generic keywords (secret, token) with `:` or `=`, but only when the
+  //    value starts with a literal redaction marker (marker-trail guard
+  //    below), so prose like "Latency token: 500ms" or "The secret: ..."
+  //    is not mangled.
   const strictSecretKeys = "password|passwd|pwd|client_secret|api_?key|access_key|secret_key|private_key|access_token|auth_token";
   const markerSkip = "(?!['\"]?\\[REDACTED)";
+  // Marker-trail guard (#449): markerSkip keeps bare `[REDACTED]` values
+  // stable, but it also let a secret that follows a literal marker survive
+  // (e.g. `password=[REDACTED] hunter2`). Collapse a secret-key value that
+  // starts with a redaction marker and continues with extra content on the
+  // SAME line — glued or space-separated, single- or multi-token — into a
+  // single marker. Review fixes (#449): the separator is `[ \t]+` (never
+  // crosses newlines), the trailing run consumes tokens up to a structural
+  // delimiter (`,` `}` `"` `'` or end of line) so brackets like
+  // `pass[word]` are covered too, and complete `[...]` groups are consumed
+  // whole so chains of already-applied markers collapse cleanly.
+  // `&` and `#` end the tail so a redacted URL query keeps its remaining
+  // parameters (`?api_key=[REDACTED]&model=gpt`, #489) instead of the marker
+  // swallowing the rest of the line.
+  const markerTail =
+    "(?:[^\\s\"',}\\]&#]+|(?:[ \\t]+(?:\\[[^\\]\\n]*\\]|[^\\n,}\\\"'&#]+))+)";
+  const markerValue = `\\[REDACTED(?:_[A-Z_]+)?\\]${markerTail}`;
+  redacted = redacted.replace(
+    new RegExp(`\\b(${strictSecretKeys}|secret|token)\\s*['"]\\s*[:=]\\s*['"]?${markerValue}`, "gi"),
+    "$1=[REDACTED]"
+  );
+  redacted = redacted.replace(
+    new RegExp(`\\b(${strictSecretKeys})\\s*[:=]\\s*['"]?${markerValue}`, "gi"),
+    "$1=[REDACTED]"
+  );
+  redacted = redacted.replace(
+    new RegExp(`\\b(secret|token)\\s*[:=]\\s*['"]?${markerValue}`, "gi"),
+    "$1=[REDACTED]"
+  );
   // Full quoted-value rules (#430), applied before the partial rules below:
   // match the ENTIRE quoted string (spaces, commas, punctuation included) so
   // `"password": "hunter2 with space"` is not redacted only up to the first
@@ -82,11 +186,25 @@ export function redactSensitive(text: string): string {
   );
   redacted = redacted.replace(
     new RegExp(`\\b(${strictSecretKeys})\\s*[:=]\\s*${markerSkip}${quotedValue}`, "gi"),
-    "$1=[REDACTED]$2"
+    "$1=[REDACTED]"
   );
   redacted = redacted.replace(
     new RegExp(`\\b(secret|token)\\s*=\\s*${markerSkip}${quotedValue}`, "gi"),
-    "$1=[REDACTED]$2"
+    "$1=[REDACTED]"
+  );
+  // Marker-less quoted values after a bare `secret:` / `token:` (#502). The ADR
+  // decides the V2 policy: redact only secret-shaped values (>= 8 chars and
+  // vendor-prefixed or mixed letter+digit), never URLs, and never a value that
+  // already carries the marker. Prose like `Latency token: 500ms` or
+  // `Set token: "enabled"` is untouched.
+  redacted = redacted.replace(
+    new RegExp(`\\b(secret|token)\\s*:\\s*${markerSkip}(['"])((?:\\\\.|(?!\\2)[^\\\\])*)\\2`, "gi"),
+    (match, key: string, _quote: string, value: string) => {
+      if (value.includes("://") || !isSecretShapedValue(value)) {
+        return match;
+      }
+      return `${key}=[REDACTED]`;
+    }
   );
   redacted = redacted.replace(
     new RegExp(`\\b(${strictSecretKeys}|secret|token)\\s*['"]\\s*[:=]\\s*${markerSkip}['"]?[^\\s"',}\\]]+`, "gi"),
@@ -128,6 +246,7 @@ export function formatConversationMarkdown(snapshot: ConversationSnapshot): stri
   return lines.join("\n");
 }
 
+/** Records the latest conversation for export. */
 /** Escapes HTML special characters so conversation content can never inject markup (#471). */
 function escapeHtml(text: string): string {
   return text
@@ -194,6 +313,7 @@ export function formatConversationHtml(snapshot: ConversationSnapshot): string {
 }
 
 /** Records the latest conversation for export. */
+
 export class ConversationRecorder {
   private latest: ConversationSnapshot | undefined;
 
