@@ -98,6 +98,61 @@ export function waitForRetry(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
+/** One attempt's outcome, as the retry loop sees it. */
+export interface RetryAttemptResult<T> {
+  readonly value?: T;
+  readonly error?: unknown;
+}
+
+/** Knobs the retry loop needs; every side effect is injected (#577). */
+export interface RetryLoopOptions<T> {
+  /** Additional attempts allowed after the first. */
+  readonly maxRetries: number;
+  /** Runs one attempt; must not throw (report `error` instead). */
+  attempt(index: number): Promise<RetryAttemptResult<T>>;
+  /** Returns the retryable classification, or undefined to stop. */
+  classify(error: unknown): ProviderError | undefined;
+  /** True when the caller cancelled; no further attempt runs. */
+  isCancelled(): boolean;
+  /** Delay before attempt `index + 1`. */
+  delayFor(index: number, retryable: ProviderError): number;
+  /** Injectable so tests do not sleep. */
+  wait(ms: number): Promise<void>;
+  /** Called before each retry with the computed delay. */
+  onRetry?(index: number, delayMs: number, retryable: ProviderError): void;
+}
+
+/**
+ * The chat retry loop, extracted so its contract is testable without a VS Code
+ * host (#577): exactly `maxRetries + 1` attempts at most, and the last failure
+ * propagates unchanged. A non-retryable error or a cancellation stops
+ * immediately, so nothing is retried once the response body started streaming.
+ */
+export async function runWithRetries<T>(options: RetryLoopOptions<T>): Promise<T> {
+  const maxRetries = Math.max(0, options.maxRetries);
+  let lastError: unknown;
+  for (let index = 0; index <= maxRetries; index += 1) {
+    // oxlint-disable-next-line eslint/no-await-in-loop
+    const result = await options.attempt(index);
+    if (result.error === undefined) {
+      return result.value as T;
+    }
+    lastError = result.error;
+    if (index >= maxRetries || options.isCancelled()) {
+      throw lastError;
+    }
+    const retryable = options.classify(lastError);
+    if (!retryable) {
+      throw lastError;
+    }
+    const delayMs = options.delayFor(index, retryable);
+    options.onRetry?.(index, delayMs, retryable);
+    // oxlint-disable-next-line eslint/no-await-in-loop
+    await options.wait(delayMs);
+  }
+  throw lastError;
+}
+
 /** Reuses the abort reason when it is an error, so cancellation stays recognizable. */
 function retryCancelledError(signal: AbortSignal): Error {
   if (signal.reason instanceof Error) {

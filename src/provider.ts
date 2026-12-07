@@ -41,6 +41,7 @@ import { httpError, parseRetryAfter, sanitizeErrorBody, toProviderError } from "
 import {
   DEFAULT_MAX_RETRIES,
   preStreamRetryError,
+  runWithRetries,
   resolveMaxRetries,
   RETRY_SETTING,
   retryDelayMs,
@@ -1015,44 +1016,53 @@ export class NanChatModelProvider implements vscode.LanguageModelChatProvider, v
   }> {
     const maxRetries = this.maxRetries();
     const timeouts = this.chatTimeouts();
-    for (let retry = 0; ; retry += 1) {
-      // Every attempt owns its abort signal and timers: an aborted signal can
-      // never be reused, and a fired connect timer must not poison the next
-      // attempt with a stale timeout error.
-      const attempt = linkedSignal(cancellation);
-      const timeoutController = new ChatTimeoutController(timeouts, (reason) => attempt.abort(reason));
-      if (token.isCancellationRequested) {
-        timeoutController.settle();
-      }
-      try {
-        // oxlint-disable-next-line eslint/no-await-in-loop
-        const sent = await this.sendChatRequest(apiKey, requestBody, attempt.signal, timeoutController);
-        return { ...sent, timeoutController, attempt };
-      } catch (error) {
-        const failure = timeoutController.timeoutError ?? error;
-        timeoutController.settle();
-        attempt.dispose();
-        const retryable = preStreamRetryError(failure);
-        if (retry >= maxRetries || !retryable || token.isCancellationRequested) {
-          throw failure;
-        }
-        const delayMs = retryDelayMs({
-          attempt: retry + 1,
-          retryAfterSeconds: retryable.retryAfterSeconds,
-        });
-        diagnostic("chat.retry", {
-          modelId: model.id,
-          attempt: retry + 1,
-          maxRetries,
-          delayMs,
-          code: retryable.code,
-        });
-        // The failed send already released its slot, so a backoff holds no
-        // per-key capacity: another request can use the key while this one
-        // waits, and cancellation rejects the wait instead of taking a slot.
-        // oxlint-disable-next-line eslint/no-await-in-loop
-        await waitForRetry(delayMs, cancellation);
-      }
+    let timeoutController: ChatTimeoutController | undefined;
+    let attempt: AttemptSignal | undefined;
+    try {
+      const value = await runWithRetries({
+        maxRetries,
+        attempt: async () => {
+          // Every attempt owns its abort signal and timers: an aborted signal
+          // can never be reused, and a fired connect timer must not poison the
+          // next attempt with a stale timeout error.
+          attempt?.dispose();
+          timeoutController?.settle();
+          const attemptSignal = linkedSignal(cancellation);
+          const attemptTimeouts = new ChatTimeoutController(timeouts, (reason) => attemptSignal.abort(reason));
+          attempt = attemptSignal;
+          timeoutController = attemptTimeouts;
+          if (token.isCancellationRequested) {
+            attemptTimeouts.settle();
+          }
+          try {
+            const sent = await this.sendChatRequest(apiKey, requestBody, attemptSignal.signal, attemptTimeouts);
+            return { value: sent };
+          } catch (error) {
+            return { error: attemptTimeouts.timeoutError ?? error };
+          }
+        },
+        classify: preStreamRetryError,
+        isCancelled: () => token.isCancellationRequested,
+        delayFor: (index, retryable) =>
+          retryDelayMs({ attempt: index + 1, retryAfterSeconds: retryable.retryAfterSeconds }),
+        wait: (ms) => waitForRetry(ms, cancellation),
+        onRetry: (index, delayMs, retryable) => {
+          diagnostic("chat.retry", {
+            modelId: model.id,
+            attempt: index + 1,
+            maxRetries,
+            delayMs,
+            code: retryable.code,
+          });
+        },
+      });
+      return { ...value, timeoutController: timeoutController!, attempt: attempt! };
+    } catch (error) {
+      // The final attempt owns a timer and a linked signal; leaving them armed
+      // would keep an idle timer alive after the request already failed.
+      timeoutController?.settle();
+      attempt?.dispose();
+      throw error;
     }
   }
 
