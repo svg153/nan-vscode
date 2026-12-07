@@ -237,6 +237,11 @@ value boundary in U1.
 The prose corpus above is unaffected: rows 1–23 produce the same classification
 before and after the change, so the URL rules do not widen the V2 gate.
 
+Interaction with the marker-trail guard (#449): the tail consumed after a
+`[REDACTED]` marker now also stops at `&` and `#`, so a redacted param keeps the
+rest of the query (`?api_key=[REDACTED]&model=gpt`) instead of collapsing the
+line.
+
 ### URL decision
 
 Adopt U1. It buys full recall on the URL corpus at zero measured FP cost while

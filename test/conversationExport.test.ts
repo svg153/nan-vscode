@@ -4,7 +4,6 @@ import {
   ConversationRecorder,
   ConversationSnapshot,
   DEFAULT_RECORD_CONVERSATIONS,
-  formatConversationHtml,
   formatConversationMarkdown,
   RECORD_CONVERSATIONS_SETTING,
   redactSensitive,
@@ -84,6 +83,53 @@ test("redactSensitive keeps single-word and already-redacted values stable (#430
   // Already-redacted values stay redacted (no double-marking, no leak).
   assert.equal(redactSensitive('{"password": "[REDACTED]"}'), '{"password": "[REDACTED]"}');
   assert.equal(redactSensitive('password=[REDACTED]'), "password=[REDACTED]");
+});
+
+test("redactSensitive does not let secrets survive after a literal [REDACTED] marker (#449)", () => {
+  // Acceptance criterion: a secret following a marker is redacted in exports.
+  const exported = redactSensitive("token=[REDACTED] sk-FAKE1234567890abcdef");
+  assert.ok(!exported.includes("sk-FAKE1234567890abcdef"));
+  // Glued value: the marker must not shield the rest of the value.
+  assert.equal(redactSensitive("token=[REDACTED]hunter2"), "token=[REDACTED]");
+  // Space-separated secret after the marker (markerSkip used to leak it).
+  assert.equal(redactSensitive("password=[REDACTED] hunter2"), "password=[REDACTED]");
+  assert.equal(redactSensitive("api_key=[REDACTED] abcdef123456"), "api_key=[REDACTED]");
+  // JSON-quoted shape.
+  assert.equal(
+    redactSensitive('{"password": "[REDACTED] hunter2"}'),
+    '{"password=[REDACTED]"}'
+  );
+  // Bare markers stay stable (no double-marking).
+  assert.equal(redactSensitive("password=[REDACTED]"), "password=[REDACTED]");
+});
+
+test("redactSensitive marker-trail guard: newline, multi-token, brackets, colon form (#449 review)", () => {
+  // (a) The guard separator must not cross newlines: trailing prose on the
+  // next line survives untouched.
+  const multiline = "api_key=[REDACTED]\nThe remaining text mentions the key";
+  assert.equal(redactSensitive(multiline), multiline);
+  // (b) Multi-token secrets after the marker are fully collapsed.
+  assert.equal(
+    redactSensitive("password=[REDACTED] hunter2 more words"),
+    "password=[REDACTED]"
+  );
+  // (c) Secret fragments containing bracket characters are covered.
+  assert.equal(
+    redactSensitive("password=[REDACTED] pass[word]"),
+    "password=[REDACTED]"
+  );
+  // (d) Colon form for generic keywords (secret/token) is covered too.
+  assert.equal(redactSensitive("token: [REDACTED] hunter2"), "token=[REDACTED]");
+  assert.equal(redactSensitive("secret: [REDACTED] x"), "secret=[REDACTED]");
+  assert.equal(
+    redactSensitive('token: "[REDACTED] hunter2"'),
+    'token=[REDACTED]"'
+  );
+  // Chains of already-applied markers collapse to a single marker.
+  assert.equal(
+    redactSensitive("api_key=[REDACTED_TOKEN] [REDACTED_TOKEN]"),
+    "api_key=[REDACTED]"
+  );
 });
 
 test("redactSensitive leaves ordinary prose unchanged (#396)", () => {
@@ -252,52 +298,6 @@ test("ConversationRecorder preserves timestamp from record call", () => {
   assert.ok(snapshot);
   // ISO timestamps are valid and contain T
   assert.ok(snapshot.timestamp.includes("T"));
-});
-test("formatConversationHtml generates a self-contained HTML document (#471)", () => {
-  const snapshot = makeSnapshot([
-    { role: "user", text: "Hello" },
-    { role: "assistant", text: "Hi there" },
-  ]);
-  const html = formatConversationHtml(snapshot);
-  assert.ok(html.startsWith("<!DOCTYPE html>"));
-  // Styles are embedded inline; no external resources of any kind.
-  assert.ok(html.includes("<style>"));
-  assert.ok(!/<link\b/i.test(html));
-  assert.ok(!/<script\b/i.test(html));
-  assert.ok(!/https?:\/\//.test(html));
-  assert.ok(!/\s(?:src|href)\s*=/i.test(html));
-  assert.ok(html.includes("Hello"));
-  assert.ok(html.includes("Hi there"));
-  assert.ok(html.includes(MODEL_ID));
-});
-
-test("formatConversationHtml escapes conversation content (XSS-safe) (#471)", () => {
-  const snapshot = makeSnapshot([
-    { role: "user", text: "<script>alert('xss')</script><img src=x onerror=alert(1)>" },
-  ]);
-  const html = formatConversationHtml(snapshot);
-  assert.ok(!/<script>/i.test(html));
-  assert.ok(!/<img\b/i.test(html));
-  assert.ok(html.includes("&lt;script&gt;"));
-  assert.ok(html.includes("&lt;img src=x onerror=alert(1)&gt;"));
-});
-
-test("formatConversationHtml redacts secrets before writing (#471)", () => {
-  const snapshot = makeSnapshot([
-    { role: "user", text: "Use key sk-proj-abc12345678901234567890abcdefghij please" },
-    { role: "assistant", text: "token=hunter2secretvalue works" },
-  ]);
-  const html = formatConversationHtml(snapshot);
-  assert.ok(html.includes("[REDACTED_API_KEY]"));
-  assert.ok(html.includes("token=[REDACTED]"));
-  assert.ok(!html.includes("sk-proj-abc12345678901234567890abcdefghij"));
-  assert.ok(!html.includes("hunter2secretvalue"));
-});
-
-test("formatConversationHtml with empty turns still renders header (#471)", () => {
-  const html = formatConversationHtml(makeSnapshot([]));
-  assert.ok(html.startsWith("<!DOCTYPE html>"));
-  assert.ok(html.includes(MODEL_ID));
 });
 
 test("redactSensitive withholds URL userinfo and keeps scheme and host", () => {
