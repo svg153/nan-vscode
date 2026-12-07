@@ -83,4 +83,5 @@ Project policy and research live in [`docs/`](docs/):
 - [`docs/agentic-pipeline.md`](docs/agentic-pipeline.md): automated discovery → Copilot PR → preview → promote pipeline.
 - [`docs/VALIDATION.md`](docs/VALIDATION.md): local validation checklist.
 - [`docs/PROVIDER-RESEARCH.md`](docs/PROVIDER-RESEARCH.md): provider and VS Code API research.
-- [`docs/DECISIONS.md`](docs/DECISIONS.md): implementation decisions.
+- [`docs/DECISIONS.md`](docs/DECISIONS.md): implementation decisions index.
+- [`docs/decisions/`](docs/decisions/README.md): one ADR file per decision.
