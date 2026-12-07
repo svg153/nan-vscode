@@ -79,7 +79,7 @@ jobs:
             const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
             pkg.version = process.env.PREVIEW_VERSION;
             fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n");
-            console.log(`Preview version ${pkg.version} (stable ${process.env.STABLE_TAG})`);
+            console.log("Preview version " + pkg.version + " (stable " + process.env.STABLE_TAG + ")");
           '
       - name: Package preview VSIX
         # Fixed asset name so --clobber replaces the previous preview build

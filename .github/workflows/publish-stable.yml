@@ -87,7 +87,11 @@ jobs:
         run: |
           mkdir -p release-vsix
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'nan-builders-vscode-*.vsix' --dir release-vsix
-          count=$(ls release-vsix/*.vsix | wc -l)
+          count=0
+          for candidate in release-vsix/*.vsix; do
+            [ -e "$candidate" ] || continue
+            count=$((count + 1))
+          done
           if [ "$count" -ne 1 ]; then
             echo "::error::Expected exactly one VSIX on release $TAG, found $count."
             exit 1
