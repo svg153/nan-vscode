@@ -373,6 +373,38 @@ your approval. If you later want low-risk churn removed, set
   The stable version is the release tag (`1.12.0`), not the pre-release version
   (`1.12.1000`), which is what keeps pre-release users on pre-releases.
 
+## Detection Runs tracker
+
+GitHub Agentic Workflows keeps one permanent auto-managed issue that collects every
+run whose threat detection produced a warning or failure. It is self-describing and
+must never be closed or assigned by hand; new runs post comments and stale entries
+expire on their own.
+
+Each comment carries one structured outcome:
+
+- `threat_finding` — the detector flagged a real concern of a detector-defined type
+  (prompt injection, secret leak, or malicious patch). This is the only category that
+  calls for a security response: inspect the referenced run, confirm or dismiss it, and
+  remediate the underlying workflow or input if it is genuine.
+- `detector_execution_failure`, `detector_result_invalid`, `detection_outcome_unknown` —
+  the detector could not complete or could not be understood. These leave the security
+  assessment *incomplete*; they are neither a threat nor a clean result, so they are a
+  detector-health signal, not a vulnerability.
+
+Whether a problem blocks safe outputs depends on the workflow frontmatter:
+`safe-outputs.threat-detection.continue-on-error: true` (the default) downgrades these
+to warnings and lets safe outputs proceed, while `false` blocks them entirely.
+
+**Triaging `detector_execution_failure`.** In this repository the failures recorded on
+the tracker traced back to Copilot inference being unavailable — the detector agent
+cannot produce a result without a valid `COPILOT_GITHUB_TOKEN` (see #123), so runs
+during that window register as `agent_failure`. A separate 400 AIC detection budget is
+documented in [Cost guardrails](#cost-guardrails) and was not the cause. The remedy is
+operational, not a workflow edit: restore the secret, and subsequent scheduled runs
+record clean detections while older entries age out. Only escalate to a code change
+when the tracker shows a genuine `threat_finding`, or when detector failures persist
+after inference and the detection budget are confirmed healthy.
+
 ## Editing agentic workflows
 
 1. Edit the `.md` file under `.github/workflows/` (never the `.lock.yml`).
