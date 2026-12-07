@@ -74,7 +74,7 @@ test("redactSensitive removes full quoted multi-word secret values (#430)", () =
   assert.equal(redactSensitive('{"token": "first second"}'), '{"token=[REDACTED]"}');
   assert.equal(redactSensitive('{"secret": "a b c"}'), '{"secret=[REDACTED]"}');
   // Unquoted key with quoted value (Markdown export shape).
-  assert.equal(redactSensitive('password = "my real pass"'), 'password=[REDACTED]"');
+  assert.equal(redactSensitive('password = "my real pass"'), 'password=[REDACTED]');
 });
 
 test("redactSensitive keeps single-word and already-redacted values stable (#430)", () => {
@@ -337,6 +337,75 @@ test("redactSensitive redacts always-credential URL params whatever their value 
   assert.equal(redactSensitive("https://host/?signature=xyz"), "https://host/?signature=[REDACTED]");
   assert.equal(redactSensitive("https://host/?bearer=x"), "https://host/?bearer=[REDACTED]");
   assert.equal(redactSensitive("https://host/?id_token=abc&ext=1"), "https://host/?id_token=[REDACTED]&ext=1");
+});
+
+test("redactSensitive keeps & and # inside non-URL credential values", () => {
+  // The URL rules bound query values at & and #; prose values must stay whole,
+  // otherwise the tail of a password leaks (`abc&def` must not become `abc`).
+  assert.equal(redactSensitive("password = abc&def more text"), "password=[REDACTED] more text");
+  assert.equal(redactSensitive("token = mytoken#fragment"), "token=[REDACTED]");
+  assert.equal(redactSensitive("secret = mysecret&more"), "secret=[REDACTED]");
+});
+
+test("redactSensitive redacts the full strict-key set inside URL query strings", () => {
+  for (const [line, expected] of [
+    ["https://host/?pwd=abc&x=1", "https://host/?pwd=[REDACTED]&x=1"],
+    ["https://host/?access_key=abc&x=1", "https://host/?access_key=[REDACTED]&x=1"],
+    ["https://host/?secret_key=abc&x=1", "https://host/?secret_key=[REDACTED]&x=1"],
+    ["https://host/?private_key=abc&x=1", "https://host/?private_key=[REDACTED]&x=1"],
+    ["https://host/?auth_token=abc&x=1", "https://host/?auth_token=[REDACTED]&x=1"],
+  ]) {
+    assert.equal(redactSensitive(line), expected);
+  }
+});
+
+test("redactSensitive shape-gates generic URL params so documentation URLs stay readable", () => {
+  assert.equal(
+    redactSensitive("https://api.example.com/v1?key=AIzaSyB1234567890abcdefg"),
+    "https://api.example.com/v1?key=[REDACTED]",
+  );
+  assert.equal(redactSensitive("https://host/hook?sig=a9f8e7d6c5b4"), "https://host/hook?sig=[REDACTED]");
+  // Short and prose-shaped values are not credentials.
+  assert.equal(redactSensitive("https://example.com?key=value"), "https://example.com?key=value");
+  assert.equal(redactSensitive("https://example.com?auth=on"), "https://example.com?auth=on");
+});
+
+test("redactSensitive leaves benign URLs and prose untouched", () => {
+  for (const line of [
+    "https://api.nan.builders/v1/models",
+    "https://github.com/svg153/nan-vscode/pull/491",
+    "https://example.com/search?q=hello+world&page=2",
+    "https://example.com/docs#getting-started",
+    "Explore https://example.com/user@example.com",
+    "See the table at https://example.com?ref=token",
+    "https://example.com/path?filter=key%3Dvalue",
+    "Latency token: 500ms",
+    "The secret: nothing to see",
+  ]) {
+    assert.equal(redactSensitive(line), line);
+  }
+});
+
+test("redactSensitive applies the V2 shape gate to marker-less quoted values (#502)", () => {
+  // Secret-shaped: >= 8 chars and vendor prefix or mixed letter+digit.
+  assert.equal(redactSensitive('token: "Tr0ub4dour&3"'), "token=[REDACTED]");
+  assert.equal(redactSensitive('secret: "Abc12345xyz"'), "secret=[REDACTED]");
+  assert.equal(redactSensitive('session token: "u8Hx2kQw9pLm"'), "session token=[REDACTED]");
+
+  // Shape-undetectable, prose, a URL, and the marker itself stay untouched.
+  assert.equal(redactSensitive('token: "hunter2"'), 'token: "hunter2"');
+  assert.equal(redactSensitive('Set token: "enabled" in the config.'), 'Set token: "enabled" in the config.');
+  assert.equal(redactSensitive('The secret: "top secret sauce" is a phrase.'), 'The secret: "top secret sauce" is a phrase.');
+  assert.equal(redactSensitive('token: "https://example.com/x"'), 'token: "https://example.com/x"');
+  assert.equal(redactSensitive('token: "[REDACTED]"'), 'token: "[REDACTED]"');
+});
+
+test("redactSensitive no longer leaves a dangling closing quote on strict keys (#502)", () => {
+  assert.equal(
+    redactSensitive('api_key: "not-a-real-80char-key-value-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"'),
+    "api_key=[REDACTED]",
+  );
+  assert.equal(redactSensitive('password = "my real pass"'), "password=[REDACTED]");
 });
 
 test("redactSensitive keeps & and # inside non-URL credential values", () => {

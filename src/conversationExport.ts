@@ -74,7 +74,7 @@ function normalizeUrlParam(name: string): string {
  * is at least 8 characters and is either vendor-prefixed or mixes letters and
  * digits. Keeps documentation URLs such as `?key=value` readable.
  */
-function isSecretShapedUrlValue(value: string): boolean {
+function isSecretShapedValue(value: string): boolean {
   if (value.length < 8) {
     return false;
   }
@@ -130,7 +130,7 @@ export function redactSensitive(text: string): string {
         return match;
       }
       const name = normalizeUrlParam(prefix.replace(/^[?&#]/, "").replace(/=$/, ""));
-      if (URL_ALWAYS_REDACTED_PARAMS.has(name) || isSecretShapedUrlValue(value)) {
+      if (URL_ALWAYS_REDACTED_PARAMS.has(name) || isSecretShapedValue(value)) {
         return `${prefix}[REDACTED]`;
       }
       return match;
@@ -186,11 +186,25 @@ export function redactSensitive(text: string): string {
   );
   redacted = redacted.replace(
     new RegExp(`\\b(${strictSecretKeys})\\s*[:=]\\s*${markerSkip}${quotedValue}`, "gi"),
-    "$1=[REDACTED]$2"
+    "$1=[REDACTED]"
   );
   redacted = redacted.replace(
     new RegExp(`\\b(secret|token)\\s*=\\s*${markerSkip}${quotedValue}`, "gi"),
-    "$1=[REDACTED]$2"
+    "$1=[REDACTED]"
+  );
+  // Marker-less quoted values after a bare `secret:` / `token:` (#502). The ADR
+  // decides the V2 policy: redact only secret-shaped values (>= 8 chars and
+  // vendor-prefixed or mixed letter+digit), never URLs, and never a value that
+  // already carries the marker. Prose like `Latency token: 500ms` or
+  // `Set token: "enabled"` is untouched.
+  redacted = redacted.replace(
+    new RegExp(`\\b(secret|token)\\s*:\\s*${markerSkip}(['"])((?:\\\\.|(?!\\2)[^\\\\])*)\\2`, "gi"),
+    (match, key: string, _quote: string, value: string) => {
+      if (value.includes("://") || !isSecretShapedValue(value)) {
+        return match;
+      }
+      return `${key}=[REDACTED]`;
+    }
   );
   redacted = redacted.replace(
     new RegExp(`\\b(${strictSecretKeys}|secret|token)\\s*['"]\\s*[:=]\\s*${markerSkip}['"]?[^\\s"',}\\]]+`, "gi"),

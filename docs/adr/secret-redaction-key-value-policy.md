@@ -1,6 +1,6 @@
 # ADR: redaction policy for marker-less `key: value` secrets
 
-- **Status:** Accepted (research decision; implementation is out of scope here)
+- **Status:** Accepted — V2 implemented in #502 (`redactSensitive`; URL rules in #489)
 - **Date:** 2026-12-06
 - **Issue:** #470
 - **Related:** #396 (key=value forms with vendor patterns and markers), #449 / PR #461 (marker-trail hardening on branch `task/issue-449`, commit `f9a4b64`), #430 (full quoted-value rules)
@@ -99,9 +99,9 @@ Legend: **S** = line contains a credential (must be redacted), **B** = benign
 | 23 | `My token: "see the docs", she said.` | B | — | FP | — |
 
 \* Row 22 is a pre-existing artifact of the strict-key quoted rule in every
-variant: the value is replaced but a dangling closing quote survives
+variant: the value is replaced but a dangling closing quote survived
 (`api_key=[REDACTED]"`). It is counted as an FP uniformly so it does not skew the
-comparison; a future implementation should also fix the shape.
+comparison. **Fixed in #502**: the rule now emits `api_key=[REDACTED]`.
 
 ## Metrics
 
@@ -129,8 +129,8 @@ Reading of the numbers:
 ## Decision
 
 **Adopt V2 (hybrid, shape-gated) as the policy** for marker-less quoted
-`secret|token` values, to be implemented in a future extension of
-`redactSensitive` (#396/#397 scope), not in this change:
+`secret|token` values. Implemented in #502; the residual FN/FP are pinned by
+`test/redactionCorpus.test.ts` (FN 1/14, FP 2/9 with #449 on the tree):
 
 1. Redact the full quoted value after a bare `secret` or `token` key with `:`
    **only when the value is secret-shaped**: ≥ 8 characters and either a known
