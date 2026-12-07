@@ -158,6 +158,51 @@ test("an excluded glob makes no request (#578)", async () => {
   }
 });
 
+test("a paused inline-completions setting makes no request (#226)", async () => {
+  let fetched = 0;
+  globalThis.fetch = (() => {
+    fetched += 1;
+    return Promise.resolve(jsonCompletion("never"));
+  }) as unknown as typeof fetch;
+  const { provider, recorded } = makeProvider();
+  // The model is still set; only the pause flag changed.
+  settings.inlineCompletionsEnabled = false;
+
+  try {
+    const items = await provider.provideInlineCompletionItems(
+      documentFor("typescript"),
+      position(),
+      {} as never,
+      token(),
+    );
+    assert.equal(items, undefined);
+    assert.equal(fetched, 0, "paused completions cost no request and no key lookup");
+    assert.deepEqual(recorded, []);
+  } finally {
+    delete settings.inlineCompletionsEnabled;
+    globalThis.fetch = ORIGINAL_FETCH;
+  }
+});
+
+test("resuming inline completions works without re-picking a model (#226)", async () => {
+  globalThis.fetch = (() => Promise.resolve(jsonCompletion("1;"))) as unknown as typeof fetch;
+  const { provider } = makeProvider();
+  settings.inlineCompletionsEnabled = true;
+
+  try {
+    const items = await provider.provideInlineCompletionItems(
+      documentFor("typescript"),
+      position(),
+      {} as never,
+      token(),
+    );
+    assert.ok(Array.isArray(items), "the kept completionModel resumes suggestions");
+  } finally {
+    delete settings.inlineCompletionsEnabled;
+    globalThis.fetch = ORIGINAL_FETCH;
+  }
+});
+
 test("a successful completion is returned and its usage recorded (#578)", async () => {
   globalThis.fetch = (() =>
     Promise.resolve(jsonCompletion("1;"))) as unknown as typeof fetch;
