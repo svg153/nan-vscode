@@ -212,7 +212,8 @@ test("every candidate in cooldown propagates the original error with the ids", a
 
   await assert.rejects(() => runWithFailover(plan, cooldowns, attempt), (error) => {
     assert.equal(error, failure);
-    assert.match((error as Error).message, /Profiles tried: personal, work\.$/);
+    // A cooling profile is never contacted, so it must not appear as tried (#561).
+    assert.match((error as Error).message, /Profiles tried: personal\.$/);
     return true;
   });
   // Only the routed key was actually called; the hop was refused by the cooldown.
