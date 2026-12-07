@@ -2,17 +2,21 @@
 "use strict";
 
 /**
- * Regenerates the open-PR table in docs/release/merge-plan-2026-12-06.md
- * between the `merge-plan:start` / `merge-plan:end` markers (#503).
+ * Regenerates docs/release/merge-plan-2026-12-06.md from the live PR graph
+ * (#503, #512):
  *
- * A PR X depends on PR Y when X.baseRefName === Y.headRefName (the stack
- * relationship). The order is a deterministic topological sort (Kahn), ties by
- * ascending PR number, so base PRs come before their dependents.
+ * - the open-PR table between `merge-plan:start`/`merge-plan:end`;
+ * - the root→leaf stack list between `merge-plan-chains:start`/`end`;
+ * - the dated footer line.
+ *
+ * A PR X depends on PR Y when X.baseRefName === Y.headRefName; the order is a
+ * deterministic topological sort (Kahn), ties by ascending PR number.
  *
  * Usage:
- *   node scripts/merge-plan.cjs            # rewrite the table in place
- *   node scripts/merge-plan.cjs --check    # exit 1 when the table is stale
- *   node scripts/merge-plan.cjs --dry      # print the table instead of writing
+ *   node scripts/merge-plan.cjs            # rewrite the document
+ *   node scripts/merge-plan.cjs --check    # exit 1 when table/chains are stale
+ *   node scripts/merge-plan.cjs --dry      # print the table, write nothing
+ *   node scripts/merge-plan.cjs --repo=owner/repo
  */
 
 const { execSync } = require("node:child_process");
@@ -22,12 +26,16 @@ const path = require("node:path");
 const DOC = path.join("docs", "release", "merge-plan-2026-12-06.md");
 const START = "<!-- merge-plan:start -->";
 const END = "<!-- merge-plan:end -->";
+const CHAINS_START = "<!-- merge-plan-chains:start -->";
+const CHAINS_END = "<!-- merge-plan-chains:end -->";
 const HEADING = /^## Tabla de PRs abiertos \(\d+, orden topológico\)$/m;
+const FOOTER = /^\*Generado por .*\*$/m;
 const TITLE_LIMIT = 90;
 
 function fetchOpenPullRequests(repo) {
+  const repoFlag = repo ? " --repo " + repo : "";
   const raw = execSync(
-    `gh pr list${repo ? ` --repo ${repo}` : ""} --state open --limit 500 ` +
+    "gh pr list" + repoFlag + " --state open --limit 500 " +
       "--json number,title,baseRefName,headRefName,isDraft,mergeable,url",
     { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 },
   );
@@ -86,7 +94,62 @@ function escapeCell(text) {
 
 function truncate(text, limit) {
   const value = String(text);
-  return value.length <= limit ? value : `${value.slice(0, limit - 1)}…`;
+  return value.length <= limit ? value : value.slice(0, limit - 1) + "…";
+}
+
+/** Root→leaf stacks from the same graph the table uses. */
+function renderChains(pullRequests) {
+  const byHead = new Map(pullRequests.map((pr) => [pr.headRefName, pr.number]));
+  const byNumber = new Map(pullRequests.map((pr) => [pr.number, pr]));
+  const children = new Map();
+  for (const pr of pullRequests) {
+    const parent = byHead.get(pr.baseRefName);
+    if (parent === undefined || parent === pr.number) {
+      continue;
+    }
+    const list = children.get(parent) ?? [];
+    list.push(pr.number);
+    children.set(parent, list);
+  }
+
+  const roots = orderPullRequests(pullRequests).filter((number) => {
+    const pr = byNumber.get(number);
+    const parent = byHead.get(pr.baseRefName);
+    return parent === undefined || parent === number;
+  });
+
+  const lines = [];
+  let loose = 0;
+  for (const root of roots) {
+    const chain = [];
+    let current = root;
+    while (current !== undefined) {
+      chain.push(current);
+      const next = (children.get(current) ?? []).sort((a, b) => a - b);
+      current = next.length === 1 ? next[0] : undefined;
+    }
+    if (chain.length === 1) {
+      loose += 1;
+      continue;
+    }
+    lines.push("- " + chain.map((number) => "#" + number).join(" → "));
+  }
+
+  return [
+    CHAINS_START,
+    "Las pilas más largas, de raíz a hoja (leer: mergear en este orden). " +
+      loose + " PR(s) sin dependientes no se listan.",
+    "",
+    ...lines,
+    CHAINS_END,
+  ].join("\n");
+}
+
+function renderFooter(count, now = new Date()) {
+  return (
+    "*Generado por `scripts/merge-plan.cjs` el " + now.toISOString().slice(0, 10) +
+    " a partir de " + count + " PRs abiertos. Documentación: los cambios de este documento no tocan código.*"
+  );
 }
 
 function renderTable(pullRequests) {
@@ -97,18 +160,18 @@ function renderTable(pullRequests) {
     const pr = byNumber.get(number);
     const parent = byHead.get(pr.baseRefName);
     return [
-      `| ${index + 1}`,
-      `[#${pr.number}](${pr.url})`,
+      "| " + (index + 1),
+      "[#" + pr.number + "](" + pr.url + ")",
       escapeCell(truncate(pr.title, TITLE_LIMIT)),
-      `\`${escapeCell(pr.baseRefName)}\``,
-      parent === undefined ? "main" : `#${parent}`,
-      parent === undefined ? "—" : `#${parent}`,
+      "`" + escapeCell(pr.baseRefName) + "`",
+      parent === undefined ? "main" : "#" + parent,
+      parent === undefined ? "—" : "#" + parent,
       pr.mergeable ?? "UNKNOWN",
     ].join(" | ") + " |";
   });
   return {
     ordered,
-    heading: `## Tabla de PRs abiertos (${ordered.length}, orden topológico)`,
+    heading: "## Tabla de PRs abiertos (" + ordered.length + ", orden topológico)",
     body: [
       START,
       "| Pos | PR | Título | Base | Base PR | Depende de | Mergeable |",
@@ -119,15 +182,28 @@ function renderTable(pullRequests) {
   };
 }
 
+function blockPattern(start, end) {
+  const escape = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(escape(start) + "[\\s\\S]*?" + escape(end));
+}
+
 function replaceBlock(document, table) {
   const headingUpdated = document.replace(HEADING, table.heading);
   if (!headingUpdated.includes(START) || !headingUpdated.includes(END)) {
-    throw new Error(`faltan los marcadores ${START} / ${END} en ${DOC}`);
+    throw new Error("faltan los marcadores " + START + " / " + END + " en " + DOC);
   }
-  const pattern = new RegExp(
-    `${START.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[\\s\\S]*?${END.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`,
-  );
-  return headingUpdated.replace(pattern, table.body);
+  return headingUpdated.replace(blockPattern(START, END), table.body);
+}
+
+function replaceChains(document, pullRequests) {
+  if (!document.includes(CHAINS_START) || !document.includes(CHAINS_END)) {
+    throw new Error("faltan los marcadores " + CHAINS_START + " / " + CHAINS_END + " en " + DOC);
+  }
+  return document.replace(blockPattern(CHAINS_START, CHAINS_END), renderChains(pullRequests));
+}
+
+function replaceFooter(document, count) {
+  return document.replace(FOOTER, renderFooter(count));
 }
 
 function main(argv) {
@@ -140,21 +216,26 @@ function main(argv) {
 
   if (check) {
     const currentHeading = HEADING.exec(document)?.[0];
-    const block = /<!-- merge-plan:start -->([\s\S]*?)<!-- merge-plan:end -->/.exec(document)?.[1] ?? "";
+    const block = blockPattern(START, END).exec(document)?.[0] ?? "";
     const listed = [...block.matchAll(/\| \d+ \| \[#(\d+)\]/g)].map((match) => Number(match[1]));
     if (currentHeading !== table.heading) {
-      console.error(`merge-plan desactualizado: cabecera "${currentHeading ?? "?"}", esperada "${table.heading}"`);
+      console.error('merge-plan desactualizado: cabecera "' + (currentHeading ?? "?") + '", esperada "' + table.heading + '"');
       return 1;
     }
     if (listed.length !== table.ordered.length || listed.some((number, index) => number !== table.ordered[index])) {
       const firstDiff = table.ordered.findIndex((number, index) => listed[index] !== number);
       console.error(
-        `merge-plan desactualizado: orden/PRs distintos en la posicion ${firstDiff + 1} ` +
-          `(documento #${listed[firstDiff] ?? "—"} vs GitHub #${table.ordered[firstDiff] ?? "—"}).`,
+        "merge-plan desactualizado: orden/PRs distintos en la posicion " + (firstDiff + 1) +
+          " (documento #" + (listed[firstDiff] ?? "—") + " vs GitHub #" + (table.ordered[firstDiff] ?? "—") + ").",
       );
       return 1;
     }
-    console.log(`merge-plan al dia (${table.ordered.length} PRs abiertos).`);
+    const currentChains = blockPattern(CHAINS_START, CHAINS_END).exec(document)?.[0];
+    if (currentChains !== renderChains(pullRequests)) {
+      console.error("merge-plan desactualizado: la seccion de cadenas no coincide con el grafo actual.");
+      return 1;
+    }
+    console.log("merge-plan al dia (" + table.ordered.length + " PRs abiertos).");
     return 0;
   }
 
@@ -164,9 +245,10 @@ function main(argv) {
     return 0;
   }
 
-  const output = replaceBlock(document, table).replace(/\s*$/, "\n");
+  const output = replaceFooter(replaceChains(replaceBlock(document, table), pullRequests), table.ordered.length)
+    .replace(/\s*$/, "\n");
   fs.writeFileSync(DOC, output);
-  console.log(`merge-plan regenerado (${table.ordered.length} PRs abiertos).`);
+  console.log("merge-plan regenerado (" + table.ordered.length + " PRs abiertos).");
   return 0;
 }
 
@@ -174,4 +256,4 @@ if (require.main === module) {
   process.exitCode = main(process.argv.slice(2));
 }
 
-module.exports = { orderPullRequests, renderTable };
+module.exports = { orderPullRequests, renderChains, renderFooter, renderTable };
