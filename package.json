@@ -45,6 +45,7 @@
     "onCommand:nanBuilders.testConnection",
     "onCommand:nanBuilders.showDiagnostics",
     "onCommand:nanBuilders.copyDiagnostics",
+    "onCommand:nanBuilders.exportDiagnosticsBundle",
     "onCommand:nanBuilders.setCompletionModel",
         "onCommand:nanBuilders.switchProfile",
         "onCommand:nanBuilders.exportConversation",
@@ -171,6 +172,11 @@
         "category": "NaN Builders",
         "title": "Copy Diagnostics Report"
             },
+      {
+        "command": "nanBuilders.exportDiagnosticsBundle",
+        "category": "NaN Builders",
+        "title": "Export Sanitized Diagnostics Bundle"
+      },
             {
               "command": "nanBuilders.exportConversation",
               "category": "NaN Builders",
