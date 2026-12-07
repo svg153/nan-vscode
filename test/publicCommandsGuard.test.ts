@@ -71,13 +71,13 @@ test("activationEvents contains no dead onCommand entries", () => {
 test("guard detects simulated orphan literal registrations (#468)", () => {
   const simulatedSource = [
     'vscode.commands.registerCommand("nanBuilders.searchExportedConversations", handler);',
-    "context.subscriptions.push(vscode.commands.registerCommand('nanBuilders.showAuditEvents', handler));",
+    "context.subscriptions.push(vscode.commands.registerCommand('nanBuilders.showAuditTrail', handler));",
     "vscode.commands.registerCommand(PUBLIC_COMMANDS.manage, handler);",
   ].join("\n");
   const knownCommandIds = [...publicCommandIds, ...onCommandEvents];
   assert.deepEqual(findOrphanCommandRegistrations(simulatedSource, knownCommandIds), [
     "nanBuilders.searchExportedConversations",
-    "nanBuilders.showAuditEvents",
+    "nanBuilders.showAuditTrail",
   ]);
 });
 
