@@ -57,7 +57,8 @@ on purpose.
 
 ```bash
 npm ci
-npm run check
+npm run check       # compile + unit/extension tests (headless, no Insiders needed)
+npm run check:full  # also runs the isolated VS Code Insiders integration test
 npm run package
 ```
 
