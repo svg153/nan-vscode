@@ -24,9 +24,15 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Download actionlint
+        # Pinned release: `latest/download/actionlint_linux_amd64.tar.gz` stopped
+        # existing when upstream started embedding the version in the asset name,
+        # which broke the job with "gzip: stdin: not in gzip format".
+        env:
+          ACTIONLINT_VERSION: "1.7.12"
         run: |
-          curl -sLO "https://github.com/rhysd/actionlint/releases/latest/download/actionlint_linux_amd64.tar.gz"
-          tar xzf actionlint_linux_amd64.tar.gz
+          curl -sL -o actionlint.tar.gz \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          tar xzf actionlint.tar.gz actionlint
           chmod +x actionlint
           sudo mv actionlint /usr/local/bin/
       - name: Run actionlint
