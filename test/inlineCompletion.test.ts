@@ -470,7 +470,8 @@ test("requestInlineCompletion does not blame the suffix when the retry also fail
   let calls = 0;
   const fetchImpl = (async () => {
     calls += 1;
-    return jsonResponse({}, 400);
+    // The body names `suffix`, so the retry runs; it fails too.
+    return jsonResponse({ error: { message: "unknown field suffix" } }, 400);
   }) as unknown as typeof fetch;
   const suffixSupport = createCompletionSuffixSupport();
 
@@ -489,7 +490,7 @@ test("requestInlineCompletion does not blame the suffix when the retry also fail
     fetchImpl,
   });
 
-  assert.deepEqual(outcome, { ok: false, reason: "http", status: 400 });
+  assert.deepEqual(outcome, { ok: false, reason: "http", status: 400, suffixRejected: true });
   assert.equal(calls, 2);
   assert.equal(suffixSupport.supports("glm5.3-flash"), true);
 });
@@ -636,7 +637,12 @@ test("requestInlineCompletion maps HTTP failures without throwing", async () => 
       request: { model: "m", prompt: "p", max_tokens: 64, temperature: 0 },
       fetchImpl,
     });
-    assert.deepEqual(outcome, { ok: false, reason: "http", status: expected });
+    assert.deepEqual(
+      outcome,
+      status === 400 || status === 422
+        ? { ok: false, reason: "http", status: expected, suffixRejected: false }
+        : { ok: false, reason: "http", status: expected },
+    );
   }
 });
 
@@ -902,4 +908,54 @@ test("requestInlineCompletion keeps a caller cancellation distinct from a deadli
   controller.abort();
 
   assert.deepEqual(await pending, { ok: false, reason: "cancelled" });
+});
+
+test("an unrelated 400 does not disable fill-in-the-middle (#559)", async () => {
+  let calls = 0;
+  const fetchImpl = (async () => {
+    calls += 1;
+    return calls === 1
+      ? jsonResponse({ error: { message: "invalid temperature value" } }, 400)
+      : jsonResponse({ choices: [{ text: "done" }] });
+  }) as unknown as typeof fetch;
+  const suffixSupport = createCompletionSuffixSupport();
+
+  const first = await requestInlineCompletion({
+    baseUrl: "https://api.example.com/v1",
+    apiKey: "sk-test",
+    userAgent: "test",
+    request: { model: "glm5.3-flash", prompt: "const ", suffix: "value = 1;", max_tokens: 64, temperature: 0 },
+    suffixSupport,
+    fetchImpl,
+  });
+
+  assert.deepEqual(first, { ok: false, reason: "http", status: 400, suffixRejected: false });
+  assert.equal(calls, 1, "an unrelated 400 must not trigger a suffix-less retry");
+  assert.equal(
+    suffixSupport.supports("glm5.3-flash"),
+    true,
+    "a 400 that never mentions suffix must not disable FIM",
+  );
+});
+
+test("a 400 naming suffix still downgrades the model (#559)", async () => {
+  let calls = 0;
+  const fetchImpl = (async () => {
+    calls += 1;
+    return calls === 1
+      ? jsonResponse({ error: { message: "unknown field: suffix" } }, 400)
+      : jsonResponse({ choices: [{ text: "done" }] });
+  }) as unknown as typeof fetch;
+  const suffixSupport = createCompletionSuffixSupport();
+
+  await requestInlineCompletion({
+    baseUrl: "https://api.example.com/v1",
+    apiKey: "sk-test",
+    userAgent: "test",
+    request: { model: "glm5.3-flash", prompt: "const ", suffix: "value = 1;", max_tokens: 64, temperature: 0 },
+    suffixSupport,
+    fetchImpl,
+  });
+
+  assert.equal(suffixSupport.supports("glm5.3-flash"), false);
 });
