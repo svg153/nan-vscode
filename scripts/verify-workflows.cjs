@@ -14,7 +14,7 @@ const path = require("node:path");
 
 const SHA_PINNED = /@[0-9a-f]{40}$/;
 /** `uses` in block, flow and reusable-workflow positions, quoted or not. */
-const USES_REF = /(?:^|[\s{,[-])uses\s*:\s*(?:"([^"]+)"|'([^']+)'|([^,\s}\]#]+))/g;
+const USES_REF = /(?:^|[\s{,[-])["']?uses["']?\s*:\s*(?:"([^"]+)"|'([^']+)'|([^,\s}\]#]+))/g;
 const LOCAL_ACTION = /^\.\//;
 const DOCKER_ACTION = /^docker:\/\//;
 const SECURITY_WORKFLOW = /(?:security|scorecard|dependency-review|codeql)/i;
