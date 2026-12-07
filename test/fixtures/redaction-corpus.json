@@ -1,0 +1,207 @@
+{
+  "$comment": "Labelled corpus from docs/adr/secret-redaction-key-value-policy.md (#501). 'secret' rows must change; 'benign' rows must stay byte-identical.",
+  "prose": [
+    {
+      "id": "s1",
+      "text": "api key: sk-abcdefghijklmnopqrstuvwxyz0123456789",
+      "class": "secret"
+    },
+    {
+      "id": "s2",
+      "text": "token: \"hunter2\"",
+      "class": "secret"
+    },
+    {
+      "id": "s3",
+      "text": "token: \"Tr0ub4dour&3\"",
+      "class": "secret"
+    },
+    {
+      "id": "s4",
+      "text": "token = \"Tr0ub4dour&3\"",
+      "class": "secret"
+    },
+    {
+      "id": "s5",
+      "text": "\"token\": \"hunter2\"",
+      "class": "secret"
+    },
+    {
+      "id": "s6",
+      "text": "api_key: \"sk-proj-abcdefghijklmnopqrstuvwxyz\"",
+      "class": "secret"
+    },
+    {
+      "id": "s7",
+      "text": "client_secret: \"s3cr3t-value\"",
+      "class": "secret"
+    },
+    {
+      "id": "s8",
+      "text": "password = hunter2",
+      "class": "secret"
+    },
+    {
+      "id": "s9",
+      "text": "use github token ghp_a1b2c3d4e5f6g7h8i9j0LNMNOPQRSTUVWX now",
+      "class": "secret"
+    },
+    {
+      "id": "s10",
+      "text": "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U",
+      "class": "secret"
+    },
+    {
+      "id": "s11",
+      "text": "secret: \"Abc12345xyz\"",
+      "class": "secret"
+    },
+    {
+      "id": "s12",
+      "text": "session token: \"u8Hx2kQw9pLm\"",
+      "class": "secret"
+    },
+    {
+      "id": "s13",
+      "text": "password=[REDACTED] hunter2",
+      "class": "secret"
+    },
+    {
+      "id": "s14",
+      "text": "password: hunter2",
+      "class": "secret"
+    },
+    {
+      "id": "b15",
+      "text": "Latency token: 500ms",
+      "class": "benign"
+    },
+    {
+      "id": "b16",
+      "text": "The secret: nothing to see",
+      "class": "benign"
+    },
+    {
+      "id": "b17",
+      "text": "token: 500",
+      "class": "benign"
+    },
+    {
+      "id": "b18",
+      "text": "Set token: \"enabled\" in the config.",
+      "class": "benign"
+    },
+    {
+      "id": "b19",
+      "text": "The secret: \"top secret sauce\" is a phrase.",
+      "class": "benign"
+    },
+    {
+      "id": "b20",
+      "text": "token: \"gpt-4o-mini\"",
+      "class": "benign"
+    },
+    {
+      "id": "b21",
+      "text": "token: \"[REDACTED]\"",
+      "class": "benign"
+    },
+    {
+      "id": "b22",
+      "text": "api_key: \"not-a-real-80char-key-value-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"",
+      "class": "benign"
+    },
+    {
+      "id": "b23",
+      "text": "My token: \"see the docs\", she said.",
+      "class": "benign"
+    }
+  ],
+  "url": [
+    {
+      "id": "s1",
+      "text": "https://user:pass@db.example.com/mydb",
+      "class": "secret"
+    },
+    {
+      "id": "s2",
+      "text": "postgres://admin:s3cr3t@10.0.0.5:5432/app",
+      "class": "secret"
+    },
+    {
+      "id": "s3",
+      "text": "redis://default:hunter2@cache.example.com:6379",
+      "class": "secret"
+    },
+    {
+      "id": "s4",
+      "text": "https://api.example.com/v1?api_key=abcdef123456&model=gpt",
+      "class": "secret"
+    },
+    {
+      "id": "s5",
+      "text": "https://api.example.com/v1?key=abcdef123456&token=zzz999",
+      "class": "secret"
+    },
+    {
+      "id": "s6",
+      "text": "https://host/callback#access_token=abcdef123456",
+      "class": "secret"
+    },
+    {
+      "id": "s7",
+      "text": "https://host/path?secret=Abc12345&page=2",
+      "class": "secret"
+    },
+    {
+      "id": "s8",
+      "text": "https://api.example.com/v1?key=AIzaSyB1234567890abcdefg",
+      "class": "secret"
+    },
+    {
+      "id": "s9",
+      "text": "https://host/hook?sig=a9f8e7d6c5b4",
+      "class": "secret"
+    },
+    {
+      "id": "b10",
+      "text": "https://api.nan.builders/v1/models",
+      "class": "benign"
+    },
+    {
+      "id": "b11",
+      "text": "https://github.com/svg153/nan-vscode/pull/491",
+      "class": "benign"
+    },
+    {
+      "id": "b12",
+      "text": "https://example.com/search?q=hello+world&page=2",
+      "class": "benign"
+    },
+    {
+      "id": "b13",
+      "text": "https://example.com/docs#getting-started",
+      "class": "benign"
+    },
+    {
+      "id": "b14",
+      "text": "Explore https://example.com/user@example.com",
+      "class": "benign"
+    },
+    {
+      "id": "b15",
+      "text": "See the table at https://example.com?ref=token",
+      "class": "benign"
+    },
+    {
+      "id": "b16",
+      "text": "https://example.com/path?filter=key%3Dvalue",
+      "class": "benign"
+    },
+    {
+      "id": "b17",
+      "text": "https://example.com?key=value",
+      "class": "benign"
+    }
+  ]
+}

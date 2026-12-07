@@ -101,6 +101,7 @@ Available settings:
 | `nanBuilders.completionExcludedGlobs` | `["**/.env*", "**/*.pem", "**/*.key", "**/secrets/**"]` | File globs that receive no inline completions: no request, queue slot, or usage entry. Supports `**`, `*`, and `?`, accepts both slash styles, and matches case-insensitively; a pattern without a leading `**` matches at any depth. An empty array disables path exclusions. |
 | `nanBuilders.maxParallelRequests` | `7` | Requests allowed in flight per API key, shared by chat and inline completions. NaN serves 7 per key and answers more with HTTP 429, so extra requests wait in a FIFO queue. Values above 7 are capped at the gateway limit. |
 | `nanBuilders.maxRetries` | `2` | Transparent retries for a chat request that fails **before** its stream emits the first byte: throttle 429 with `Retry-After`, gateway errors (502/503/504 and other 5xx), connect timeouts, and network failures. The wait is the gateway's `Retry-After` (capped at 8 s), otherwise jittered exponential backoff starting at 0.5 s and capped at 8 s. Retries reuse the same key, never run once the stream has started, and never apply to an exhausted-credit 429 or any other 4xx. `0` disables retries. Values above 5 are capped at 5. |
+| `nanBuilders.recordConversations` | `true` | Record the latest chat conversation in memory for **NaN Builders: Export Conversation**. On by default; set to `false` to stop recording, after which the export command reports that there is nothing to export. The snapshot is memory-only, never written to disk automatically, dropped when a newer chat is recorded, and cleared when the extension is disposed. See [Conversation export and retention](#conversation-export-and-retention). |
 
 ## Shared vendor id and other NaN integrations
 
@@ -250,6 +251,31 @@ Some documents are skipped. `nanBuilders.completionExcludedLanguages` (default `
 
 Requests are queued per API key. NaN serves at most 7 concurrent requests per key and answers the next one with HTTP 429, and agent turns can start several tool calls while an inline completion is already in flight. The extension keeps one first-in-first-out queue per API key, shared by chat and inline completions, so no more than `nanBuilders.maxParallelRequests` requests (default 7, the gateway limit) are in flight at once; a request counts as in flight until its response stream finishes, not just until headers arrive. Waiting requests start in the order they arrived, a request VS Code cancels while it is still queued is dropped without being sent, and a failed, timed-out, or canceled request always frees its slot for the next one, so a hung request cannot stall the queue. A failed attempt releases its slot before its retry wait begins, so a request waiting to retry never holds capacity another request could use. A request that fails **before its stream emits the first byte** — a throttle 429, a gateway 5xx (502/503/504 included), a connect timeout, or a network failure — is retried transparently on the same key: it waits for the gateway's `Retry-After` when the response carries one (capped at 8 s), otherwise for jittered exponential backoff starting at 0.5 s and capped at 8 s. `nanBuilders.maxRetries` (default `2`, `0` disables) sets how many retries one request gets, `Retry-After`/backoff waits are cancelled the moment VS Code cancels the request, and a 429 that means the credits are spent (`insufficient_quota`), every other 4xx, and any failure after the stream has started are reported immediately through the normal error mapping instead of being retried. Below the limit nothing waits, and each API key keeps its own queue so a second key does not share slots.
 
+### Conversation export and retention
+
+**NaN Builders: Export Conversation** saves the most recent chat as Markdown, and **NaN Builders: Export Conversation as HTML** saves it as a single self-contained `.html` file with embedded styles (no external resources; opens in any local browser). Both formats redact sensitive data before writing. Recording is controlled by `nanBuilders.recordConversations` (default `true`): with the setting on, each completed chat replaces the previous snapshot; with it off, nothing is recorded and the command reports that there is nothing to export. Retention is deliberately minimal — the snapshot lives only in the extension's memory, never in logs, extension storage, or on disk; only the text of user and assistant messages is kept (tool calls and results are not), sensitive-looking strings such as API keys and tokens are redacted on export, a newer chat replaces the snapshot, and disposing the extension clears it. Export writes the file only when you confirm the save dialog.
+
+#### What gets redacted
+
+Both export commands run the same redactor before writing. The shapes it covers:
+
+| Shape | Example | Written as |
+|-------|---------|------------|
+| Vendor keys | `sk-...`, `ghp_...`, `github_pat_...`, `glpat-...`, JWTs | `[REDACTED_API_KEY]` / `[REDACTED_TOKEN]` |
+| Azure connection strings and SAS | `DefaultEndpointsProtocol=...`, `sig=...` | `[REDACTED_TOKEN]` |
+| `key=value` / `key: value` with a known key | `password = hunter2`, `"client_secret": "..."` | `key=[REDACTED]` |
+| URL userinfo | `https://user:pass@host/path` | `https://[REDACTED]@host/path` |
+| URL query/fragment params | `?api_key=...`, `&token=...`, `#access_token=...` | `?api_key=[REDACTED]` |
+
+Known limits: a literal `?` or `@` inside an unencoded password ends the
+userinfo match, and percent-encoded parameter names (`?%74oken=`) are not
+recognised. A quoted value after a bare `secret:` or `token:` key is redacted
+only when it looks like a secret — at least 8 characters and either a known
+vendor prefix or a mix of letters and digits — so a short password such as
+`token: "hunter2"` still needs manual review before sharing. The full policy,
+the false-positive/false-negative corpus and its numbers live in
+[docs/adr/secret-redaction-key-value-policy.md](docs/adr/secret-redaction-key-value-policy.md).
+
 ### Choosing the inline completion model
 
 Run **NaN Builders: Set Inline Completion Model** from the Command Palette (it is also the **Set inline completion model** entry under *Inline completions* in **NaN Builders: Manage Provider**) and pick any model ID returned by `/v1/models`, or pick **Disable inline completions** to clear `nanBuilders.completionModel` and unregister the provider. The picker reuses the model-discovery cache the chat picker already fills, marks the model that is currently configured, and writes the global `nanBuilders.completionModel` setting; the existing configuration listener registers or disposes the inline provider, so nothing else changes. When no API key is configured or discovery fails, the command shows an actionable warning naming the failing endpoint and the command to run next, and leaves the setting untouched; dismissing the picker writes nothing.
@@ -289,6 +315,7 @@ No alternate chat webview is created; the provider uses the built-in VS Code Cha
 - The extension does not log API keys.
 - `nanBuilders.apiBaseUrl` is machine-scoped so a workspace cannot redirect the stored API key to another endpoint.
 - Changing `nanBuilders.apiBaseUrl` sends the configured key to that endpoint, so only change it to a server you trust.
+- The redaction policy for conversation exports — including how `key: value` secrets without a `[REDACTED]` marker are handled — is decided in [docs/adr/secret-redaction-key-value-policy.md](docs/adr/secret-redaction-key-value-policy.md), with a labeled corpus and FP/FN metrics for any future extension of the redactor.
 
 ## GitHub Copilot app plugin (canvas and tools)
 

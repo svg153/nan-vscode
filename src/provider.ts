@@ -74,6 +74,13 @@ import {
   readBoundedJson,
   readBoundedResponseText,
 } from "./responseBody";
+  import {
+    ConversationRecorder,
+    ConversationSnapshot,
+    ConversationTurn,
+    RECORD_CONVERSATIONS_SETTING,
+    resolveRecordingEnabled,
+  } from "./conversationExport";
 
 /**
  * Model-discovery failure raised at the HTTP boundary. The response body is
@@ -137,6 +144,8 @@ export class NanChatModelProvider implements vscode.LanguageModelChatProvider, v
   private readonly warnedTrimmedConversations = new Set<string>();
   /** Per-key cooldown applied by the opt-in throttle failover (#144). */
   private readonly cooldowns = new ThrottleCooldowns();
+    /** Records conversations for later Markdown export (#347). */
+    private readonly conversationRecorder = new ConversationRecorder();
 
   constructor(
     private readonly context: Pick<vscode.ExtensionContext, "secrets" | "globalState">,
@@ -148,7 +157,14 @@ export class NanChatModelProvider implements vscode.LanguageModelChatProvider, v
 
   dispose(): void {
     this.changedEmitter.dispose();
+    // Drop the recorded conversation so it never outlives the extension (#384).
+    this.conversationRecorder.clear();
   }
+
+    /** Returns the most recently recorded conversation, if any (#347). */
+    getLatestConversation(): ConversationSnapshot | undefined {
+      return this.conversationRecorder.getLatest();
+    }
 
   async provideLanguageModelChatInformation(
     options: { silent: boolean; configuration?: Record<string, unknown> },
@@ -315,7 +331,7 @@ export class NanChatModelProvider implements vscode.LanguageModelChatProvider, v
     // benches that key and retries the same logical request once on the next
     // profile that has its own key (#144).
     const plan = this.failoverPlan(model.id, credential);
-    await runWithFailover(plan, this.cooldowns, async (candidate, resolved, index) => {
+    const failoverResult = await runWithFailover(plan, this.cooldowns, async (candidate, resolved, index) => {
       if (index > 0) {
         // The first attempt is already logged by `resolveCredential`.
         diagnostic("chat.credential", {
@@ -332,8 +348,29 @@ export class NanChatModelProvider implements vscode.LanguageModelChatProvider, v
         // actually documents, for the profile serving this attempt.
         reasoning_effort: this.resolveEffort(model.id, options.modelOptions, candidate.profileId),
       };
-      await this.streamChat(model, attemptBody, toolMapping, resolved.apiKey, progress, token, startedAt);
+          return this.streamChat(model, attemptBody, toolMapping, resolved.apiKey, progress, token, startedAt);
     });
+
+        // Record the conversation for Markdown export (#347). Only text parts are
+        // captured; images and tool calls are omitted from the export.
+        const turns: ConversationTurn[] = [];
+        for (const message of messages) {
+          const role: "user" | "assistant" =
+            message.role === vscode.LanguageModelChatMessageRole.User ? "user" : "assistant";
+          const text = (message.content ?? [])
+            .filter((p): p is vscode.LanguageModelTextPart => p instanceof vscode.LanguageModelTextPart)
+            .map((p) => p.value)
+            .join("");
+          if (text) {
+            turns.push({ role, text });
+          }
+        }
+        if (failoverResult.value) {
+          turns.push({ role: "assistant", text: failoverResult.value });
+        }
+        if (turns.length > 0 && this.recordingEnabled()) {
+          this.conversationRecorder.record(model.id, turns);
+        }
   }
 
   /**
@@ -349,13 +386,15 @@ export class NanChatModelProvider implements vscode.LanguageModelChatProvider, v
     progress: vscode.Progress<vscode.LanguageModelResponsePart>,
     token: vscode.CancellationToken,
     startedAt: number,
-  ): Promise<void> {
+    ): Promise<string> {
     let timeoutController: ChatTimeoutController | undefined;
     let attempt: AttemptSignal | undefined;
     const cancellation = cancellationSignal(token, () => timeoutController?.settle());
     let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
     let slot: SlotLease | undefined;
     let chunkCount = 0;
+        /** Accumulated assistant text for conversation recording (#347). */
+        let accumulatedText = "";
     try {
       const sent = await this.sendChatWithRetries(model, requestBody, apiKey, token, cancellation.signal);
       timeoutController = sent.timeoutController;
@@ -380,6 +419,7 @@ export class NanChatModelProvider implements vscode.LanguageModelChatProvider, v
             return;
           }
           if (event.type === "text") {
+                  accumulatedText += event.text;
             progress.report(new vscode.LanguageModelTextPart(event.text));
           } else if (event.type === "tool") {
             const originalName = toolMapping.sanitizedToOriginal.get(event.tool.name) ?? event.tool.name;
@@ -472,6 +512,7 @@ export class NanChatModelProvider implements vscode.LanguageModelChatProvider, v
         cancelled: token.isCancellationRequested,
       });
     }
+          return accumulatedText;
   }
 
   async provideTokenCount(
@@ -999,6 +1040,13 @@ export class NanChatModelProvider implements vscode.LanguageModelChatProvider, v
         DEFAULT_STREAM_IDLE_TIMEOUT_SECONDS,
       ),
     };
+  }
+
+  /** `nanBuilders.recordConversations`, on unless the user opted out (#384). */
+  private recordingEnabled(): boolean {
+    return resolveRecordingEnabled(
+      vscode.workspace.getConfiguration("nanBuilders").get<unknown>(RECORD_CONVERSATIONS_SETTING, true),
+    );
   }
 
   /** `nanBuilders.maxRetries`, where `0` restores the pre-#151 behavior. */

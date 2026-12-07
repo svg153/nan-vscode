@@ -1,5 +1,25 @@
 export const PROVIDER_VENDOR = "nan-builders";
 export const SECRET_API_KEY = "nanBuilders.apiKey";
+/**
+ * Single source of truth for the commands the extension exposes in the command
+ * palette. Every entry must also appear in `contributes.commands` and declare
+ * an `onCommand:<id>` activation event in package.json; the guard in
+ * test/publicCommandsGuard.test.ts fails the build when either side drifts.
+ */
+export const PUBLIC_COMMANDS = {
+  manage: "nanBuilders.manage",
+  refreshModels: "nanBuilders.refreshModels",
+  setReasoningEffort: "nanBuilders.setReasoningEffort",
+  setCompletionModel: "nanBuilders.setCompletionModel",
+  switchProfile: "nanBuilders.switchProfile",
+  showUsage: "nanBuilders.showUsage",
+  showModels: "nanBuilders.showModels",
+  testConnection: "nanBuilders.testConnection",
+  showDiagnostics: "nanBuilders.showDiagnostics",
+  copyDiagnostics: "nanBuilders.copyDiagnostics",
+  exportConversation: "nanBuilders.exportConversation",
+  exportConversationHtml: "nanBuilders.exportConversationHtml",
+} as const;
 export const DEFAULT_API_BASE_URL = "https://api.nan.builders/v1";
 export const NAN_DASHBOARD_URL = "https://cloud.nan.builders";
 export const NAN_DOCS_URL = "https://nan.builders/docs";
