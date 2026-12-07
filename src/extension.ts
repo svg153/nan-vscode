@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 import { NAN_DASHBOARD_URL, NAN_DOCS_URL, PROVIDER_VENDOR, PUBLIC_COMMANDS, SECRET_API_KEY, DEFAULT_API_BASE_URL } from "./constants";
-import { configureDiagnosticFile, diagnostic } from "./diagnostics";
+import { configureDiagnosticFile, diagnostic, flushDiagnostics } from "./diagnostics";
 import { HttpEndpointConsentDeniedError, HttpEndpointGuard } from "./httpEndpointGuard";
 import { NanInlineCompletionProvider } from "./inlineCompletionProvider";
 import { buildCompletionModelPickItems, completionModelFromPick } from "./completionModelPicker";
@@ -1711,4 +1711,7 @@ function exportHost(provider: NanChatModelProvider): ConversationExportHost {
 }
 
 import { errorMessage, isAbortError } from "./errors";
-export function deactivate(): void {}
+export function deactivate(): void {
+  // Diagnostics are buffered (#525): drain them so the last events reach disk.
+  void flushDiagnostics();
+}
