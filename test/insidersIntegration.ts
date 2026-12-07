@@ -256,14 +256,16 @@ export async function run(): Promise<void> {
     // Usage recording is persisted asynchronously (usageTracker.record → persistQueue →
     // globalState), so the sendRequest promise can resolve before the flush lands.
     // Poll until the expected entry appears without relaxing what is verified.
+    // Compute the date once so the assertion cannot flake across UTC midnight.
+    const expectedDate = new Date().toISOString().slice(0, 10);
     assert.deepEqual(await waitForUsageHistory(testApi, {
-      date: new Date().toISOString().slice(0, 10),
+      date: expectedDate,
       modelId: "glm5.3-flash",
       requests: 1,
       promptTokens: 2,
       completionTokens: 1,
     }), [{
-      date: new Date().toISOString().slice(0, 10),
+      date: expectedDate,
       modelId: "glm5.3-flash",
       requests: 1,
       promptTokens: 2,
