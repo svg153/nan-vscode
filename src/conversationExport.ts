@@ -246,7 +246,6 @@ export function formatConversationMarkdown(snapshot: ConversationSnapshot): stri
   return lines.join("\n");
 }
 
-/** Records the latest conversation for export. */
 /** Escapes HTML special characters so conversation content can never inject markup (#471). */
 function escapeHtml(text: string): string {
   return text

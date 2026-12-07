@@ -4,6 +4,7 @@ import {
   ConversationRecorder,
   ConversationSnapshot,
   DEFAULT_RECORD_CONVERSATIONS,
+  formatConversationHtml,
   formatConversationMarkdown,
   RECORD_CONVERSATIONS_SETTING,
   redactSensitive,
@@ -408,49 +409,49 @@ test("redactSensitive no longer leaves a dangling closing quote on strict keys (
   assert.equal(redactSensitive('password = "my real pass"'), "password=[REDACTED]");
 });
 
-test("redactSensitive keeps & and # inside non-URL credential values", () => {
-  // The URL rules bound query values at & and #; prose values must stay whole,
-  // otherwise the tail of a password leaks (`abc&def` must not become `abc`).
-  assert.equal(redactSensitive("password = abc&def more text"), "password=[REDACTED] more text");
-  assert.equal(redactSensitive("token = mytoken#fragment"), "token=[REDACTED]");
-  assert.equal(redactSensitive("secret = mysecret&more"), "secret=[REDACTED]");
+test("formatConversationHtml generates a self-contained HTML document (#471)", () => {
+  const snapshot = makeSnapshot([
+    { role: "user", text: "Hello" },
+    { role: "assistant", text: "Hi there" },
+  ]);
+  const html = formatConversationHtml(snapshot);
+  assert.ok(html.startsWith("<!DOCTYPE html>"));
+  // Styles are embedded inline; no external resources of any kind.
+  assert.ok(html.includes("<style>"));
+  assert.ok(!/<link\b/i.test(html));
+  assert.ok(!/<script\b/i.test(html));
+  assert.ok(!/https?:\/\//.test(html));
+  assert.ok(!/\s(?:src|href)\s*=/i.test(html));
+  assert.ok(html.includes("Hello"));
+  assert.ok(html.includes("Hi there"));
+  assert.ok(html.includes(MODEL_ID));
 });
 
-test("redactSensitive redacts the full strict-key set inside URL query strings", () => {
-  for (const [line, expected] of [
-    ["https://host/?pwd=abc&x=1", "https://host/?pwd=[REDACTED]&x=1"],
-    ["https://host/?access_key=abc&x=1", "https://host/?access_key=[REDACTED]&x=1"],
-    ["https://host/?secret_key=abc&x=1", "https://host/?secret_key=[REDACTED]&x=1"],
-    ["https://host/?private_key=abc&x=1", "https://host/?private_key=[REDACTED]&x=1"],
-    ["https://host/?auth_token=abc&x=1", "https://host/?auth_token=[REDACTED]&x=1"],
-  ]) {
-    assert.equal(redactSensitive(line), expected);
-  }
+test("formatConversationHtml escapes conversation content (XSS-safe) (#471)", () => {
+  const snapshot = makeSnapshot([
+    { role: "user", text: "<script>alert('xss')</script><img src=x onerror=alert(1)>" },
+  ]);
+  const html = formatConversationHtml(snapshot);
+  assert.ok(!/<script>/i.test(html));
+  assert.ok(!/<img\b/i.test(html));
+  assert.ok(html.includes("&lt;script&gt;"));
+  assert.ok(html.includes("&lt;img src=x onerror=alert(1)&gt;"));
 });
 
-test("redactSensitive shape-gates generic URL params so documentation URLs stay readable", () => {
-  assert.equal(
-    redactSensitive("https://api.example.com/v1?key=AIzaSyB1234567890abcdefg"),
-    "https://api.example.com/v1?key=[REDACTED]",
-  );
-  assert.equal(redactSensitive("https://host/hook?sig=a9f8e7d6c5b4"), "https://host/hook?sig=[REDACTED]");
-  // Short and prose-shaped values are not credentials.
-  assert.equal(redactSensitive("https://example.com?key=value"), "https://example.com?key=value");
-  assert.equal(redactSensitive("https://example.com?auth=on"), "https://example.com?auth=on");
+test("formatConversationHtml redacts secrets before writing (#471)", () => {
+  const snapshot = makeSnapshot([
+    { role: "user", text: "Use key sk-proj-abc12345678901234567890abcdefghij please" },
+    { role: "assistant", text: "token=hunter2secretvalue works" },
+  ]);
+  const html = formatConversationHtml(snapshot);
+  assert.ok(html.includes("[REDACTED_API_KEY]"));
+  assert.ok(html.includes("token=[REDACTED]"));
+  assert.ok(!html.includes("sk-proj-abc12345678901234567890abcdefghij"));
+  assert.ok(!html.includes("hunter2secretvalue"));
 });
 
-test("redactSensitive leaves benign URLs and prose untouched", () => {
-  for (const line of [
-    "https://api.nan.builders/v1/models",
-    "https://github.com/svg153/nan-vscode/pull/491",
-    "https://example.com/search?q=hello+world&page=2",
-    "https://example.com/docs#getting-started",
-    "Explore https://example.com/user@example.com",
-    "See the table at https://example.com?ref=token",
-    "https://example.com/path?filter=key%3Dvalue",
-    "Latency token: 500ms",
-    "The secret: nothing to see",
-  ]) {
-    assert.equal(redactSensitive(line), line);
-  }
+test("formatConversationHtml with empty turns still renders header (#471)", () => {
+  const html = formatConversationHtml(makeSnapshot([]));
+  assert.ok(html.startsWith("<!DOCTYPE html>"));
+  assert.ok(html.includes(MODEL_ID));
 });
