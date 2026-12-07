@@ -370,10 +370,10 @@ describe("extension activation smoke", () => {
 
   test("creates the usage status bar item and shows it", () => {
     const { statusBarItems } = fixture.harness;
-    assert.equal(statusBarItems.length, 1);
-    const item = statusBarItems[0];
-    assert.ok(item);
-    assert.equal(item.command, "nanBuilders.showUsage");
+    // The usage item shares the status bar with the model item (#495), so find
+    // it by command instead of assuming activation creates exactly one.
+    const item = statusBarItems.find((entry) => entry.command === "nanBuilders.showUsage");
+    assert.ok(item, "usage status bar item is created");
     assert.ok(item.shown >= 1);
     assert.equal(item.hidden, 0);
   });
