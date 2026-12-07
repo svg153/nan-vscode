@@ -46,7 +46,8 @@
     "onCommand:nanBuilders.showDiagnostics",
     "onCommand:nanBuilders.copyDiagnostics",
     "onCommand:nanBuilders.setCompletionModel",
-    "onCommand:nanBuilders.switchProfile"
+        "onCommand:nanBuilders.switchProfile",
+        "onCommand:nanBuilders.exportConversation"
   ],
   "main": "./out/src/extension.js",
   "contributes": {
@@ -126,6 +127,11 @@
         "command": "nanBuilders.copyDiagnostics",
         "category": "NaN Builders",
         "title": "Copy Diagnostics Report"
+            },
+            {
+              "command": "nanBuilders.exportConversation",
+              "category": "NaN Builders",
+              "title": "Export Conversation as Markdown"
       }
     ],
     "configuration": {

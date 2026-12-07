@@ -1,0 +1,129 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  ConversationRecorder,
+  ConversationSnapshot,
+  formatConversationMarkdown,
+  redactSensitive,
+  type ConversationTurn,
+} from "../src/conversationExport";
+
+const MODEL_ID = "nan/claude-sonnet-4-5-20250422";
+const TIMESTAMP = "2025-06-15T12:00:00.000Z";
+
+function makeSnapshot(turns: ConversationTurn[]): ConversationSnapshot {
+  return { modelId: MODEL_ID, timestamp: TIMESTAMP, turns };
+}
+
+test("redactSensitive removes OpenAI-style keys", () => {
+  const input = "My key is sk-proj-abc12345678901234567890abcdefghij";
+  assert.equal(redactSensitive(input), "My key is [REDACTED_API_KEY]");
+});
+
+test("redactSensitive removes long tokens (40+ chars)", () => {
+  const input = "Token is abcdefghij1234567890abcdefghij1234567890";
+  assert.equal(redactSensitive(input), "Token is [REDACTED_TOKEN]");
+});
+
+test("redactSensitive removes Bearer tokens", () => {
+  const input = "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.test";
+  assert.equal(redactSensitive(input), "Authorization: Bearer [REDACTED]");
+});
+
+test("redactSensitive removes password patterns", () => {
+  const input = "password=supersecret123";
+  assert.equal(redactSensitive(input), "password=[REDACTED]");
+});
+
+test("redactSensitive keeps safe text unchanged", () => {
+  const input = "Hello world, this is safe content.";
+  assert.equal(redactSensitive(input), input);
+});
+
+test("redactSensitive handles multiple sensitive values", () => {
+  const input = "Key: sk-abc12345678901234567890abcdefghij and password=mysecret";
+  assert.equal(redactSensitive(input), "Key: [REDACTED_API_KEY] and password=[REDACTED]");
+});
+
+test("formatConversationMarkdown generates correct Markdown", () => {
+  const snapshot = makeSnapshot([
+    { role: "user", text: "Hello" },
+    { role: "assistant", text: "Hi there!" },
+  ]);
+  const markdown = formatConversationMarkdown(snapshot);
+
+  assert.ok(markdown.startsWith("# Chat Export"));
+  assert.ok(markdown.includes(`**Model:** ${MODEL_ID}`));
+  assert.ok(markdown.includes(`**Exported:** ${TIMESTAMP}`));
+  assert.ok(markdown.includes("## User"));
+  assert.ok(markdown.includes("Hello"));
+  assert.ok(markdown.includes("## Assistant"));
+  assert.ok(markdown.includes("Hi there!"));
+  assert.ok(markdown.includes("*Exported by NaN Builders VS Code Extension*"));
+});
+
+test("formatConversationMarkdown redacts sensitive text", () => {
+  const snapshot = makeSnapshot([
+    { role: "user", text: "Use key sk-abc12345678901234567890abcdefghij" },
+  ]);
+  const markdown = formatConversationMarkdown(snapshot);
+  assert.ok(!markdown.includes("sk-abc12345678901234567890abcdefghij"));
+  assert.ok(markdown.includes("[REDACTED_API_KEY]"));
+});
+
+test("formatConversationMarkdown with empty turns still generates header", () => {
+  const snapshot = makeSnapshot([]);
+  const markdown = formatConversationMarkdown(snapshot);
+  assert.ok(markdown.startsWith("# Chat Export"));
+  assert.ok(markdown.includes(`**Model:** ${MODEL_ID}`));
+});
+
+test("ConversationRecorder records and retrieves latest snapshot", () => {
+  const recorder = new ConversationRecorder();
+  const turns: ConversationTurn[] = [
+    { role: "user", text: "Test" },
+    { role: "assistant", text: "Reply" },
+  ];
+  recorder.record(MODEL_ID, turns);
+
+  const snapshot = recorder.getLatest();
+  assert.ok(snapshot);
+  assert.equal(snapshot.modelId, MODEL_ID);
+  assert.equal(snapshot.turns.length, 2);
+  assert.equal(snapshot.turns[0].text, "Test");
+  assert.equal(snapshot.turns[1].text, "Reply");
+});
+
+test("ConversationRecorder returns undefined when nothing recorded", () => {
+  const recorder = new ConversationRecorder();
+  assert.equal(recorder.getLatest(), undefined);
+});
+
+test("ConversationRecorder clear removes latest snapshot", () => {
+  const recorder = new ConversationRecorder();
+  recorder.record(MODEL_ID, [{ role: "user", text: "Test" }]);
+  assert.ok(recorder.getLatest());
+  recorder.clear();
+  assert.equal(recorder.getLatest(), undefined);
+});
+
+test("ConversationRecorder overwrites on second record", () => {
+  const recorder = new ConversationRecorder();
+  const turns1: ConversationTurn[] = [{ role: "user", text: "First" }];
+  const turns2: ConversationTurn[] = [{ role: "user", text: "Second" }];
+  recorder.record(MODEL_ID, turns1);
+  recorder.record(MODEL_ID, turns2);
+
+  const snapshot = recorder.getLatest();
+  assert.ok(snapshot);
+  assert.equal(snapshot.turns[0].text, "Second");
+});
+
+test("ConversationRecorder preserves timestamp from record call", () => {
+  const recorder = new ConversationRecorder();
+  recorder.record(MODEL_ID, [{ role: "user", text: "Test" }]);
+  const snapshot = recorder.getLatest();
+  assert.ok(snapshot);
+  // ISO timestamps are valid and contain T
+  assert.ok(snapshot.timestamp.includes("T"));
+});

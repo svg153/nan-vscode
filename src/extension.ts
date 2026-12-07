@@ -8,6 +8,7 @@ import { buildAvailableModelPickItems, type AvailableModelOption } from "./avail
 import { buildProfilePickItems, profileFromPick } from "./profilePicker";
 import { ModelStatusBar } from "./modelStatusBar";
 import { NanChatModelProvider, ModelDiscoveryError } from "./provider";
+import { formatConversationMarkdown } from "./conversationExport";
 import { collectDiagnostics, DIAGNOSTICS_COPIED_MESSAGE, formatClipboardReport, formatConnectionOk, formatConnectionWarning, selectHostModels, type DiagnosticsInput } from "./providerDiagnostics";
 import {
   AUTO_EFFORT,
@@ -398,6 +399,24 @@ export function activate(context: vscode.ExtensionContext): {
       picker.onDidHide(() => picker.dispose());
       picker.show();
     }),
+          vscode.commands.registerCommand("nanBuilders.exportConversation", async () => {
+            const snapshot = provider.getLatestConversation();
+            if (!snapshot) {
+              vscode.window.showWarningMessage("No conversation to export yet. Start a chat first.");
+              return;
+            }
+            const markdown = formatConversationMarkdown(snapshot);
+            const uri = await vscode.window.showSaveDialog({
+              defaultUri: vscode.Uri.file(`conversation-${Date.now()}.md`),
+              filters: { Markdown: ["md"] },
+              saveLabel: "Export",
+            });
+            if (!uri) {
+              return;
+            }
+            await vscode.workspace.fs.writeFile(uri, Buffer.from(markdown, "utf-8"));
+            vscode.window.showInformationMessage(`Conversation exported to ${uri.fsPath}`);
+          }),
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration("nanBuilders")) {
         provider.refresh();
