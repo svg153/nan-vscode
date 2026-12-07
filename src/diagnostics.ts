@@ -111,7 +111,11 @@ function scheduleFlush(): void {
   (flushTimer as { unref?: () => void }).unref?.();
 }
 
-/** Best-effort drain for the rare transition paths (disable, file switch). */
+/**
+ * Best-effort drain for the rare transition paths (disable, file switch). The
+ * payload is claimed synchronously but written behind any in-flight async
+ * append, so a drain can never overtake lines that are already being flushed.
+ */
 function drainSynchronously(): void {
   if (flushTimer !== undefined) {
     clearTimeout(flushTimer);
@@ -123,11 +127,14 @@ function drainSynchronously(): void {
   if (file === undefined || payload.length === 0) {
     return;
   }
-  try {
-    appendFileSync(file, payload, "utf8");
-  } catch {
-    logFile = undefined;
-  }
+  const write = (): void => {
+    try {
+      appendFileSync(file, payload, "utf8");
+    } catch {
+      logFile = undefined;
+    }
+  };
+  flushing = flushing.then(write, write);
 }
 
 /** Keep the log bounded: rotate the full file to `<log>.1`, truncating if rotation fails. */

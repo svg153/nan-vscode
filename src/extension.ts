@@ -1750,7 +1750,8 @@ function exportHost(provider: NanChatModelProvider): ConversationExportHost {
 }
 
 import { errorMessage, isAbortError } from "./errors";
-export function deactivate(): void {
-  // Diagnostics are buffered (#525): drain them so the last events reach disk.
-  void flushDiagnostics();
+export function deactivate(): Thenable<void> {
+  // Diagnostics are buffered (#525): return the flush so VS Code waits for the
+  // last events to reach disk instead of shutting the host down under them.
+  return flushDiagnostics();
 }

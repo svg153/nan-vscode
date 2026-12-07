@@ -103,13 +103,14 @@ test("a full buffer flushes without waiting for the timer (#525)", async () => {
   }
 });
 
-test("disabling diagnostics drains the pending buffer (#525)", () => {
+test("disabling diagnostics drains the pending buffer (#525)", async () => {
   const { directory, file, channel } = sandbox();
 
   try {
     configureDiagnosticFile(directory, true, channel);
     diagnostic("test.last");
     configureDiagnosticFile(directory, false, channel);
+    await flushDiagnostics();
 
     assert.ok(events(file).includes("test.last"));
   } finally {
