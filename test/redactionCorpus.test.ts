@@ -20,16 +20,15 @@ const corpus = JSON.parse(
 ) as Corpus;
 
 /**
- * Budget after the V2 policy (#502). Residuals:
- * - FN 2: row s2 (`hunter2`) is shape-undetectable by design, and row s13
- *   (`password=[REDACTED] hunter2`) needs the marker-trail rule from #449;
- *   #449 drops this to 1.
+ * Budget after the V2 policy (#502) on a tree that also carries #449:
+ * - FN 1: row s2 (`hunter2`) is shape-undetectable by design; row s13 is now
+ *   covered by the marker-trail rule.
  * - FP 2: row b20 (`token: "gpt-4o-mini"`, a quoted model id that looks
  *   secret-shaped) and row b22 (a long benign value after a strict key, which
  *   the ADR already counts as an FP for every variant).
  * Budget changes must update the ADR in the same PR.
  */
-const PROSE_BUDGET = { falseNegatives: 2, falsePositives: 2 };
+const PROSE_BUDGET = { falseNegatives: 1, falsePositives: 2 };
 const URL_BUDGET = { falseNegatives: 0, falsePositives: 0 };
 
 function evaluate(rows: CorpusRow[]): { falseNegatives: string[]; falsePositives: string[] } {
