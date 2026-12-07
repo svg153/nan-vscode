@@ -343,3 +343,31 @@ test("accountHeadline reports plan-credit usage and never fabricates one", () =>
     undefined,
   );
 });
+
+test("a failed first refresh is not retried until the throttle window passes (#562)", async () => {
+  const calls = { count: 0 };
+  const service = new AccountUsageService(() => CONFIG);
+  const failing = (() => {
+    calls.count += 1;
+    return Promise.resolve(new Response("boom", { status: 500 }));
+  }) as unknown as typeof fetch;
+
+  await assert.rejects(() => service.refresh({ today: TODAY, fetchImpl: failing }));
+  await assert.rejects(() => service.refresh({ today: TODAY, fetchImpl: failing }));
+
+  assert.equal(calls.count, 1, "the second call inside the window must not hit the API again");
+});
+
+test("force still bypasses the throttle after a failed refresh (#562)", async () => {
+  const calls = { count: 0 };
+  const service = new AccountUsageService(() => CONFIG);
+  const failing = (() => {
+    calls.count += 1;
+    return Promise.resolve(new Response("boom", { status: 500 }));
+  }) as unknown as typeof fetch;
+
+  await assert.rejects(() => service.refresh({ today: TODAY, fetchImpl: failing }));
+  await assert.rejects(() => service.refresh({ today: TODAY, fetchImpl: failing, force: true }));
+
+  assert.equal(calls.count, 2);
+});

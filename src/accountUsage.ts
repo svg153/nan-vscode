@@ -83,8 +83,13 @@ export class AccountUsageService {
     }
 
     const now = Date.now();
-    if (!options.force && this.snapshotValue && now - this.lastAttemptAtMs < MIN_REFRESH_INTERVAL_MS) {
-      return this.snapshotValue;
+    // Throttle on the last attempt alone (#562): when the first refresh failed
+    // there is no snapshot, and gating on it let every caller retry in a burst.
+    if (!options.force && this.lastAttemptAtMs > 0 && now - this.lastAttemptAtMs < MIN_REFRESH_INTERVAL_MS) {
+      if (this.snapshotValue) {
+        return this.snapshotValue;
+      }
+      throw this.lastError ?? new UsageApiError("rate_limited", "Account usage refresh was throttled.");
     }
 
     this.lastAttemptAtMs = now;
