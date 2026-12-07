@@ -9,6 +9,7 @@ import {
   describeClearHistoryPrompt,
   describeClearKeyPrompt,
 } from "./destructivePrompt";
+import { classifyValidationError, VALIDATION_PROGRESS_TITLE } from "./keyValidation";
 import { collectDiagnosticsBundle, DIAGNOSTICS_BUNDLE_SAVED_MESSAGE } from "./diagnosticsBundle";
 import { HttpEndpointConsentDeniedError, HttpEndpointGuard } from "./httpEndpointGuard";
 import { NanInlineCompletionProvider } from "./inlineCompletionProvider";
@@ -740,9 +741,33 @@ function currentCompletionModel(): string {
   return vscode.workspace.getConfiguration("nanBuilders").get<string>("completionModel", "").trim();
 }
 
+/** Predicates the shared validation classifier needs (#596). */
+const VALIDATION_PREDICATES = {
+  isConsentDenied: (error: unknown) => error instanceof HttpEndpointConsentDeniedError,
+  isCancelled: (error: unknown) => isAbortError(error),
+  message: (error: unknown) => errorMessage(error),
+};
+
 /**
- * "Toggle Inline Completions": pauses ghost text without clearing
- * `nanBuilders.completionModel`, so resuming does not require re-picking a
+ * Runs key validation behind a cancellable progress notification. Without it
+ * the Manage Provider picker looked frozen for the whole connect timeout, up
+ * to an hour with a raised `nanBuilders.connectTimeoutSeconds` (#596).
+ */
+function withKeyValidationProgress<T>(
+  task: (token: vscode.CancellationToken) => Thenable<T>,
+): Thenable<T> {
+  return vscode.window.withProgress(
+    {
+      location: vscode.ProgressLocation.Notification,
+      title: VALIDATION_PROGRESS_TITLE,
+      cancellable: true,
+    },
+    (_progress, token) => task(token),
+  );
+}
+
+/**
+ * "Toggle Inline Completions": pauses ghost text without clearing * `nanBuilders.completionModel`, so resuming does not require re-picking a
  * model from the catalog (#226).
  */
 async function toggleInlineCompletions(): Promise<void> {
@@ -1061,34 +1086,38 @@ async function manageProvider(
         await provider.setApiKey(value.trim());
       }
       try {
-        const count = await provider.validateConfiguredKey();
+        // A live /models call: show progress and allow cancelling, like every
+        // other network action in this extension (#596).
+        const count = await withKeyValidationProgress((token) => provider.validateConfiguredKey(token));
         vscode.window.showInformationMessage(
           `NaN Builders API key saved for the ${scope}. ${count} model IDs are currently available to this API key.`,
         );
         await onKeyChanged?.();
       } catch (error) {
-        if (error instanceof HttpEndpointConsentDeniedError) {
+        const outcome = classifyValidationError(error, VALIDATION_PREDICATES);
+        if (outcome.status === "consent-denied") {
           vscode.window.showInformationMessage(
             `The API key was saved for the ${scope}, but it was not validated because HTTP endpoint access was declined.`,
           );
-        } else if (!isAbortError(error)) {
-          vscode.window.showErrorMessage(errorMessage(error));
+        } else if (outcome.status === "failed") {
+          vscode.window.showErrorMessage(outcome.message);
         }
       }
       return;
     }
     case "validate": {
       try {
-        const count = await provider.validateConfiguredKey();
+        const count = await withKeyValidationProgress((token) => provider.validateConfiguredKey(token));
         provider.refresh();
         vscode.window.showInformationMessage(
           `NaN Builders API key is valid for the ${scope}. ${count} model IDs are currently available to this API key.`,
         );
       } catch (error) {
-        if (error instanceof HttpEndpointConsentDeniedError) {
+        const outcome = classifyValidationError(error, VALIDATION_PREDICATES);
+        if (outcome.status === "consent-denied") {
           vscode.window.showInformationMessage("Validation was canceled because HTTP endpoint access was declined.");
-        } else if (!isAbortError(error)) {
-          vscode.window.showErrorMessage(errorMessage(error));
+        } else if (outcome.status === "failed") {
+          vscode.window.showErrorMessage(outcome.message);
         }
       }
       return;
