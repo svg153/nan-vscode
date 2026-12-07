@@ -3,6 +3,7 @@ import { SHARED_KEY_LABEL, type FailoverDiagnostics } from "./failover";
 import { profileKeyPresence } from "./profiles";
 import { sanitizeErrorBody } from "./providerErrors";
 import { sanitizeUpstreamText } from "./text";
+import { describeRequestMetrics, type FailoverSummary, type QueueSummary } from "./requestMetrics";
 import { formatVendorConflictDiagnosticLine, type VendorConflict } from "./vendorConflict";
 
 /**
@@ -95,6 +96,8 @@ export interface DiagnosticsInput {
    * down, as profile ids and whole seconds. Never a key.
    */
   readonly failover?: FailoverDiagnostics;
+  /** Per-key queue wait and failover hop counters (#558); durations and ids only. */
+  readonly requestMetrics?: { readonly queue: QueueSummary; readonly failover: FailoverSummary };
   /** Override for tests; defaults to the current time. */
   readonly generatedAt?: string;
   readonly vendor?: string;
@@ -204,6 +207,7 @@ function describeProfiles(input: DiagnosticsInput): string[] {
       "- No profiles configured: every model uses the shared `nanBuilders.apiKey` key.",
       "- Add profiles in **NaN Builders: Manage Provider** → **Profiles**.",
       ...describeCooldowns(input),
+      ...describeMetrics(input),
     ];
   }
   const activeProfile = input.activeProfile && input.activeProfile.trim() ? input.activeProfile.trim() : profiles[0];
@@ -232,6 +236,15 @@ function describeProfiles(input: DiagnosticsInput): string[] {
  * Cooldown state left by the opt-in failover: profile ids and whole seconds
  * only, so the report stays safe to share and never names a key.
  */
+/** Queue wait and failover activity, when the provider recorded any (#558). */
+function describeMetrics(input: DiagnosticsInput): string[] {
+  const metrics = input.requestMetrics;
+  if (!metrics) {
+    return [];
+  }
+  return ["", "Request queue and failover:", "", ...describeRequestMetrics(metrics.queue, metrics.failover, input.failover?.enabled === true)];
+}
+
 function describeCooldowns(input: DiagnosticsInput): string[] {
   const cooling = input.failover?.cooling ?? [];
   if (cooling.length === 0 || !input.failover?.enabled) {

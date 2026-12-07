@@ -75,6 +75,7 @@ import {
   type FailoverPlan,
   type ResolvedCredential,
 } from "./failover";
+import { RequestMetrics } from "./requestMetrics";
 import {
   MAX_ERROR_RESPONSE_BYTES,
   MAX_JSON_RESPONSE_BYTES,
@@ -209,6 +210,8 @@ export class NanChatModelProvider implements vscode.LanguageModelChatProvider, v
   private readonly warnedTrimmedConversations = new Set<string>();
   /** Chat streams currently running, so a profile switch can say what it leaves behind (#553). */
   private activeStreams = 0;
+  /** Queue-wait and failover counters for diagnostics (#558); durations and counts only. */
+  private readonly requestMetrics = new RequestMetrics();
   /** Per-key cooldown applied by the opt-in throttle failover (#144). */
   private readonly cooldowns = new ThrottleCooldowns();
     /** Records conversations for later Markdown export (#347). */
@@ -482,7 +485,9 @@ export class NanChatModelProvider implements vscode.LanguageModelChatProvider, v
       attempt = sent.attempt;
       slot = sent.slot;
       if (slot.waited) {
-        diagnostic("chat.slot.queued", { modelId: model.id, waitedMs: Date.now() - startedAt });
+        const waitedMs = Date.now() - startedAt;
+        this.requestMetrics.recordQueueWait(waitedMs);
+        diagnostic("chat.slot.queued", { modelId: model.id, waitedMs });
       }
       const response = sent.response;
       diagnostic("chat.http.response", { modelId: model.id, status: response.status, elapsedMs: Date.now() - startedAt });
@@ -780,14 +785,16 @@ export class NanChatModelProvider implements vscode.LanguageModelChatProvider, v
         const stored = await this.profileKey(candidate.profileId);
         return stored ? { apiKey: stored, credentialId: credentialId(stored) } : undefined;
       },
-      onHop: (hop) =>
+      onHop: (hop) => {
+        this.requestMetrics.recordFailoverHop(hop.to.profileId);
         diagnostic("chat.failover", {
           modelId,
           from: profileLabel(hop.from.profileId),
           to: profileLabel(hop.to.profileId),
           reason: hop.reason,
           cooldownSeconds: hop.cooldownSeconds,
-        }),
+        });
+      },
     };
   }
 
@@ -903,6 +910,11 @@ export class NanChatModelProvider implements vscode.LanguageModelChatProvider, v
   /** Whether a chat stream is still running, so a profile switch can be honest (#553). */
   hasActiveStream(): boolean {
     return this.activeStreams > 0;
+  }
+
+  /** Queue-wait and failover counters, for **Show Diagnostics** (#558). */
+  metrics(): RequestMetrics {
+    return this.requestMetrics;
   }
 
   /** Model IDs tracked locally: the warm discovery cache, else the curated catalog. */
