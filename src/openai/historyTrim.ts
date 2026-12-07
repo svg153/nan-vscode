@@ -145,17 +145,28 @@ export function trimHistoryToBudget(
  * message content is never persisted or logged.
  */
 export function historyConversationKey(messages: readonly OpenAIMessage[]): string {
-  const firstUnit = groupHistoryUnits(messages)[0];
+  const units = groupHistoryUnits(messages);
+  // Hash the first unit plus the last one and the unit count (#563): opening
+  // messages are often a shared template, so the head alone collides across
+  // different conversations and would silence the trim warning for the second.
+  const sampled = [units[0], units.length > 1 ? units[units.length - 1] : undefined];
   let hash = 0x811c9dc5;
   let length = 0;
-  for (const message of firstUnit?.messages ?? []) {
-    const text = `${message.role}\u0000${messageText(message)}\u0000${(message.tool_calls ?? [])
-      .map((call) => `${call.id}:${call.function.name}`)
-      .join(",")}`;
+  const feed = (text: string): void => {
     for (let index = 0; index < text.length && length < 4096; index += 1) {
       hash ^= text.charCodeAt(index);
       hash = Math.imul(hash, 0x01000193);
       length += 1;
+    }
+  };
+  feed(`#${units.length}`);
+  for (const unit of sampled) {
+    for (const message of unit?.messages ?? []) {
+      feed(
+        `${message.role}\u0000${messageText(message)}\u0000${(message.tool_calls ?? [])
+          .map((call) => `${call.id}:${call.function.name}`)
+          .join(",")}\u0001`,
+      );
     }
   }
   return (hash >>> 0).toString(16).padStart(8, "0");
