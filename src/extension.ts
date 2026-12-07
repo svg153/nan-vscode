@@ -120,10 +120,17 @@ function buildQuickPickItems(
   account: AccountUsageService,
   usage: UsageTracker,
 ): vscode.QuickPickItem[] {
+  const costs = usage.costItems();
   return [
     ...accountItems(account),
     { kind: vscode.QuickPickItemKind.Separator, label: "Billing posture (local session)" },
     ...usage.quotaItems(),
+    ...(costs.length > 0
+      ? [
+          { kind: vscode.QuickPickItemKind.Separator, label: "Estimated cost (local session)" },
+          ...costs,
+        ]
+      : []),
     { kind: vscode.QuickPickItemKind.Separator, label: "Recent local daily history" },
     ...usage.historyItems(),
     { kind: vscode.QuickPickItemKind.Separator, label: "Open" },

@@ -249,6 +249,16 @@
           "default": true,
           "description": "Show NaN usage in the VS Code status bar: plan-credit usage % when an API key is configured, otherwise local session usage."
         },
+        "nanBuilders.costPer1MInput": {
+          "type": "number",
+          "default": null,
+          "description": "Optional USD price per one million input (prompt) tokens, used only to estimate local session cost. Leave unset to report cost as unknown."
+        },
+        "nanBuilders.costPer1MOutput": {
+          "type": "number",
+          "default": null,
+          "description": "Optional USD price per one million output (completion) tokens, used only to estimate local session cost. Leave unset to report cost as unknown."
+        },
         "nanBuilders.lowCreditWarningPercent": {
           "type": "number",
           "default": 10,

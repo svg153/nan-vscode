@@ -178,3 +178,33 @@ test("record writes the first request before it resolves (#522 follow-up)", asyn
   assert.equal(last[0]?.requests, 1, "the leading write must land before record resolves");
   assert.equal(last[0]?.promptTokens, 2);
 });
+
+test("costItems reports cost unknown until prices are configured (#554)", async () => {
+  const storage = fakeMemento();
+  const tracker = new UsageTracker(storage as never);
+  await tracker.record("glm5.3-flash", usage(1000, 200) as never);
+  await tracker.flush();
+
+  for (const item of tracker.costItems()) {
+    assert.equal(item.label, "glm5.3-flash");
+    assert.match(item.description, /cost unknown/);
+  }
+});
+
+test("costItems estimates from the configured per-1M prices (#554)", async () => {
+  settings.costPer1MInput = 3;
+  settings.costPer1MOutput = 15;
+  try {
+    const storage = fakeMemento();
+    const tracker = new UsageTracker(storage as never);
+    await tracker.record("glm5.3-flash", usage(1_000_000, 0) as never);
+    await tracker.flush();
+
+    const [item] = tracker.costItems();
+    assert.ok(item);
+    assert.match(item.description, /~\$3\.00 estimated/);
+  } finally {
+    delete settings.costPer1MInput;
+    delete settings.costPer1MOutput;
+  }
+});
