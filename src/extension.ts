@@ -190,7 +190,10 @@ export function activate(context: vscode.ExtensionContext): {
   // Active model + context budget (#472). Every recorded use (chat and inline
   // completion) flows through this wrapper so the bar refreshes in place after
   // each request without a window restart.
-  const modelStatusBar = new ModelStatusBar();
+  // Seeded with the configured completion model so the bar is visible from
+  // activation instead of waiting for the first request or a settings edit
+  // (#488).
+  const modelStatusBar = new ModelStatusBar(currentCompletionModel());
   context.subscriptions.push(modelStatusBar);
   const usageWithModelBar: Pick<UsageTracker, "record"> = {
     record: async (modelId, requestUsage) => {

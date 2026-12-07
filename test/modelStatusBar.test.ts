@@ -124,3 +124,25 @@ test("status bar refreshes in place when the active model changes", () => {
   bar.dispose();
   assert.equal(item.disposed, true);
 });
+
+test("activation seeds the bar with the configured completion model", () => {
+  const bar = new ModelStatusBar(" qwen3.6 ");
+  const item = createdItems.at(-1);
+  assert.ok(item);
+  assert.equal(item.shown, 1);
+  assert.equal(item.text, "$(sparkle) qwen3.6");
+  assert.equal(item.tooltip, "Model qwen3.6");
+
+  bar.dispose();
+});
+
+test("an empty completion model keeps the bar hidden at activation", () => {
+  const bar = new ModelStatusBar("");
+  const item = createdItems.at(-1);
+  assert.ok(item);
+  assert.equal(item.shown, 0);
+  assert.equal(item.hidden, 1);
+  assert.equal(item.text, "");
+
+  bar.dispose();
+});
