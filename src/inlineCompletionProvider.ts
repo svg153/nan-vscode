@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 import { isCompletionExcluded } from "./completionExclusions";
-import { resolveCompletionDebounceMs, resolveCompletionMaxTokens } from "./completionTuning";
+import { resolveCompletionDebounceMs, resolveCompletionMaxTokens, resolveCompletionPromptChars, resolveCompletionSuffixChars } from "./completionTuning";
 import { DEFAULT_API_BASE_URL, SECRET_API_KEY } from "./constants";
 import { diagnostic } from "./diagnostics";
 import type { HttpEndpointAuthorizer } from "./httpEndpointGuard";
@@ -82,6 +82,8 @@ export class NanInlineCompletionProvider implements vscode.InlineCompletionItemP
         supportsSuffix: this.suffixSupport.supports(model),
         // Read per request so a settings edit applies without a reload.
         maxTokens: resolveCompletionMaxTokens(configuration.get<unknown>("completionMaxTokens")),
+        promptChars: resolveCompletionPromptChars(configuration.get<unknown>("completionPromptChars")),
+        suffixChars: resolveCompletionSuffixChars(configuration.get<unknown>("completionSuffixChars")),
       });
       if (!request) {
         return undefined;
