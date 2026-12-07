@@ -25,6 +25,10 @@ export const INLINE_COMPLETION_DEBOUNCE_MS = DEFAULT_COMPLETION_DEBOUNCE_MS;
 
 /** Client-error statuses a gateway answers when a request carries an unknown field. */
 const SUFFIX_REJECTION_STATUSES: ReadonlySet<number> = new Set([400, 422]);
+/** Bound on the error body we read to classify a 400/422 (#559). */
+const MAX_ERROR_BODY_CHARS = 2048;
+/** A gateway that rejects `suffix` names the field in the error body. */
+const SUFFIX_MENTION = /\bsuffix\b/i;
 
 export type InlineCompletionScheduler = (delayMs: number, signal: AbortSignal) => Promise<void>;
 
@@ -56,17 +60,46 @@ export interface CompletionRequest {
  */
 export interface CompletionSuffixSupport {
   supports(modelId: string): boolean;
+  /** Called when a request goes out without `suffix` because the model is marked. */
+  noteSuffixless?: (modelId: string) => void;
   markUnsupported(modelId: string): void;
 }
 
+/**
+ * A downgrade must not be permanent (#559): after this many suffix-less
+ * completions the client tries `suffix` once more, so a transient gateway error
+ * cannot degrade fill-in-the-middle for the rest of the session.
+ */
+export const SUFFIX_REPROBE_AFTER = 20;
+
 export function createCompletionSuffixSupport(): CompletionSuffixSupport {
   const unsupported = new Set<string>();
+  const suffixless = new Map<string, number>();
   return {
-    supports: (modelId) => !unsupported.has(modelId.trim()),
+    supports: (modelId) => {
+      const id = modelId.trim();
+      if (!unsupported.has(id)) {
+        return true;
+      }
+      if ((suffixless.get(id) ?? 0) < SUFFIX_REPROBE_AFTER) {
+        return false;
+      }
+      // Re-probe once; if it fails again the counter restarts from zero.
+      unsupported.delete(id);
+      suffixless.delete(id);
+      return true;
+    },
+    noteSuffixless: (modelId) => {
+      const id = modelId.trim();
+      if (unsupported.has(id)) {
+        suffixless.set(id, (suffixless.get(id) ?? 0) + 1);
+      }
+    },
     markUnsupported: (modelId) => {
       const id = modelId.trim();
       if (id) {
         unsupported.add(id);
+        suffixless.set(id, 0);
       }
     },
   };
@@ -83,7 +116,13 @@ export type CompletionFailureReason =
 
 export type CompletionOutcome =
   | { ok: true; text: string; usage?: OpenAIUsage }
-  | { ok: false; reason: CompletionFailureReason; status?: number };
+  | {
+      ok: false;
+      reason: CompletionFailureReason;
+      status?: number;
+      /** False when a 400/422 body shows the failure is not about `suffix` (#559). */
+      suffixRejected?: boolean;
+    };
 
 export type CompletionParseResult =
   | { ok: true; text: string; usage?: OpenAIUsage }
@@ -263,8 +302,11 @@ export async function requestInlineCompletion(
   },
 ): Promise<CompletionOutcome> {
   const request = options.request;
-  const suffix =
-    request.suffix && (options.suffixSupport?.supports(request.model) ?? true) ? request.suffix : "";
+  const supportsSuffix = options.suffixSupport?.supports(request.model) ?? true;
+  if (request.suffix && !supportsSuffix) {
+    options.suffixSupport?.noteSuffixless?.(request.model);
+  }
+  const suffix = request.suffix && supportsSuffix ? request.suffix : "";
   const first = await sendCompletionOnce(options, suffix ? { ...request, suffix } : withoutSuffix(request));
   if (first.ok) {
     return suffix ? trimOverlap(first, suffix) : first;
@@ -283,10 +325,26 @@ export async function requestInlineCompletion(
   return trimOverlap(retry, suffix);
 }
 
+/** Reads a bounded error body; undefined when it cannot be read. */
+async function readHttpFailureDetail(response: Response): Promise<string | undefined> {
+  try {
+    const body = await response.text();
+    return body.slice(0, MAX_ERROR_BODY_CHARS);
+  } catch {
+    return undefined;
+  }
+}
+
 function isSuffixRejection(outcome: CompletionOutcome): boolean {
-  return (
-    !outcome.ok && outcome.reason === "http" && SUFFIX_REJECTION_STATUSES.has(outcome.status ?? 0)
-  );
+  if (outcome.ok || outcome.reason !== "http") {
+    return false;
+  }
+  if (!SUFFIX_REJECTION_STATUSES.has(outcome.status ?? 0)) {
+    return false;
+  }
+  // A readable body that never mentions `suffix` is not a suffix rejection
+  // (#559). Without a readable body the historical heuristic still applies.
+  return outcome.suffixRejected !== false;
 }
 
 function trimOverlap(
@@ -364,6 +422,19 @@ async function sendCompletionOnce(
         return options.signal?.aborted ? { ok: false, reason: "cancelled" } : { ok: false, reason: "network" };
       }
       if (!response.ok) {
+        // For the statuses we might MISREAD as a suffix rejection, peek at the
+        // body while the deadline is still armed: a gateway that rejects
+        // `suffix` names the field, and anything else must not disable
+        // fill-in-the-middle for the session (#559).
+        if (SUFFIX_REJECTION_STATUSES.has(response.status)) {
+          const detail = await readHttpFailureDetail(response);
+          return {
+            ok: false,
+            reason: "http",
+            status: response.status,
+            ...(detail === undefined ? {} : { suffixRejected: SUFFIX_MENTION.test(detail) }),
+          };
+        }
         try {
           await response.body?.cancel();
         } catch {
