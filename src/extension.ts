@@ -404,10 +404,10 @@ export function activate(context: vscode.ExtensionContext): {
       picker.onDidHide(() => picker.dispose());
       picker.show();
     }),
-          vscode.commands.registerCommand("nanBuilders.exportConversation", () =>
+          vscode.commands.registerCommand(PUBLIC_COMMANDS.exportConversation, () =>
             exportConversation(exportHost(provider), MARKDOWN_EXPORT),
           ),
-          vscode.commands.registerCommand("nanBuilders.exportConversationHtml", () =>
+          vscode.commands.registerCommand(PUBLIC_COMMANDS.exportConversationHtml, () =>
             exportConversation(exportHost(provider), HTML_EXPORT),
           ),
     vscode.workspace.onDidChangeConfiguration((event) => {

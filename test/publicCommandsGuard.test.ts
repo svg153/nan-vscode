@@ -89,3 +89,43 @@ test("src/extension.ts registers no orphan literal command ids (#468)", () => {
     "extension.ts registers literal command ids missing from PUBLIC_COMMANDS and manifest activationEvents",
   );
 });
+/**
+ * Bidirectional guard (#521): every public command must be *registered*, not
+ * only declared. registerCommand(PUBLIC_COMMANDS.key) and a literal id are both
+ * accepted; a key that is never registered means the palette entry is dead.
+ */
+export function findUnregisteredCommands(
+  source: string,
+  commands: Record<string, string>,
+): string[] {
+  const unregistered: string[] = [];
+  for (const [key, id] of Object.entries(commands)) {
+    const viaConstant = new RegExp("registerCommand\\(\\s*PUBLIC_COMMANDS\\." + key + "\\b");
+    const viaLiteral = new RegExp("registerCommand\\(\\s*[\"']" + id.replace(/\./g, "\\.") + "[\"']");
+    if (!viaConstant.test(source) && !viaLiteral.test(source)) {
+      unregistered.push(key);
+    }
+  }
+  return unregistered;
+}
+
+test("every public command is registered in src/extension.ts (#521)", () => {
+  assert.deepEqual(
+    findUnregisteredCommands(extensionSource, PUBLIC_COMMANDS),
+    [],
+    "PUBLIC_COMMANDS entries with no registerCommand call",
+  );
+});
+
+test("the registration guard notices a public command nobody registers (#521)", () => {
+  const simulatedSource = [
+    "vscode.commands.registerCommand(PUBLIC_COMMANDS.manage, handler);",
+    'vscode.commands.registerCommand("nanBuilders.refreshModels", handler);',
+  ].join("\n");
+  const missing = findUnregisteredCommands(simulatedSource, {
+    manage: "nanBuilders.manage",
+    refreshModels: "nanBuilders.refreshModels",
+    showModels: "nanBuilders.showModels",
+  });
+  assert.deepEqual(missing, ["showModels"]);
+});
