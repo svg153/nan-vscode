@@ -160,7 +160,9 @@ test("derives a stable conversation key without exposing content", () => {
   const differentTail = [user("same question"), assistant("other"), user("different follow-up")];
   const otherConversation = [user("another question"), assistant("one")];
 
-  assert.equal(historyConversationKey(first), historyConversationKey(differentTail));
+  // A shared opening message is not enough to call two chats the same (#563).
+  assert.notEqual(historyConversationKey(first), historyConversationKey(differentTail));
+  assert.equal(historyConversationKey(first), historyConversationKey([...first]));
   assert.notEqual(historyConversationKey(first), historyConversationKey(otherConversation));
   assert.match(historyConversationKey(first), /^[0-9a-f]{8}$/);
 });
