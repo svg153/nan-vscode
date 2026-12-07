@@ -495,6 +495,58 @@ test("requestInlineCompletion does not blame the suffix when the retry also fail
   assert.equal(suffixSupport.supports("glm5.3-flash"), true);
 });
 
+test("requestInlineCompletion cancels an oversized error body instead of buffering it (#589)", async () => {
+  // The chat path reads error bodies through a byte-capped reader; the inline
+  // path used `response.text()` and could buffer an arbitrary gateway error
+  // page. Prove the read stops early and the stream is cancelled.
+  const CHUNKS = 1024;
+  const CHUNK = "x".repeat(1024);
+  let pulled = 0;
+  // A fresh stream per attempt: the first request is retried without `suffix`,
+  // and a real gateway sends a new response body each time.
+  const errorResponse = (): Response => {
+    let sent = 0;
+    return new Response(
+      new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (sent >= CHUNKS) {
+            controller.close();
+            return;
+          }
+          sent += 1;
+          pulled += 1;
+          controller.enqueue(new TextEncoder().encode(CHUNK));
+        },
+      }),
+      { status: 400 },
+    );
+  };
+  const suffixSupport = createCompletionSuffixSupport();
+
+  const outcome = await requestInlineCompletion({
+    baseUrl: "https://api.example.com/v1",
+    apiKey: "sk-test",
+    userAgent: "test",
+    request: {
+      model: "glm5.3-flash",
+      prompt: "const ",
+      suffix: "value = 1;",
+      max_tokens: 64,
+      temperature: 0,
+    },
+    suffixSupport,
+    fetchImpl: (async () => errorResponse()) as unknown as typeof fetch,
+  });
+
+  // Both attempts (the first with `suffix`, the retry without) must stop early:
+  // reading the tail is what buffered the whole page before this change.
+  assert.ok(pulled < CHUNKS / 10, `read ${pulled} of ${CHUNKS} chunks; the body was buffered`);
+  // An unreadable body leaves `suffixRejected` unset, so the retry's own failure
+  // is returned and the suffix is not blamed (#559: only a readable mention does).
+  assert.deepEqual(outcome, { ok: false, reason: "http", status: 400 });
+  assert.equal(suffixSupport.supports("glm5.3-flash"), true);
+});
+
 test("requestInlineCompletion trims a suggestion that repeats the suffix start", async () => {
   const respond = (text: string) =>
     (() => Promise.resolve(jsonResponse({ choices: [{ text }] }))) as unknown as typeof fetch;

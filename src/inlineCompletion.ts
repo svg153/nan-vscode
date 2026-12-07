@@ -10,7 +10,7 @@ import { timeoutMilliseconds, withDeadline } from "./deadline";
 import type { HttpEndpointAuthorizer } from "./httpEndpointGuard";
 import type { OpenAIUsage } from "./openai/types";
 import { DEFAULT_CONNECT_TIMEOUT_SECONDS } from "./openai/timeouts";
-import { MAX_JSON_RESPONSE_BYTES, ResponseTooLargeError, readBoundedJson } from "./responseBody";
+import { MAX_JSON_RESPONSE_BYTES, ResponseTooLargeError, readBoundedJson, readBoundedResponseText } from "./responseBody";
 import type { SlotLease, SlotQueueRegistry } from "./openai/slotQueue";
 
 /** Maximum prompt characters sent per request (tail ending at the cursor). */
@@ -345,7 +345,10 @@ export async function requestInlineCompletion(
 /** Reads a bounded error body; undefined when it cannot be read. */
 async function readHttpFailureDetail(response: Response): Promise<string | undefined> {
   try {
-    const body = await response.text();
+    // Bound the read instead of buffering an arbitrary body: a misbehaving
+    // gateway could otherwise stream megabytes into memory for a diagnostic
+    // snippet capped at MAX_ERROR_BODY_CHARS. Same reader as the chat path.
+    const body = await readBoundedResponseText(response, MAX_ERROR_BODY_CHARS * 4);
     return body.slice(0, MAX_ERROR_BODY_CHARS);
   } catch {
     return undefined;
