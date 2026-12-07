@@ -109,7 +109,10 @@ comparison. **Fixed in #502**: the rule now emits `api_key=[REDACTED]`.
 |---------|--------------------|------------------|
 | V0 — current (no marker-less redaction) | 4 (28.6%) | 1 (11.1%) |
 | V1 — unconditional quoted-value redaction | 0 (0.0%) | 5 (55.6%) |
-| V2 — hybrid, shape-gated | 1 (7.1%) | 2 (22.2%) |
+| V2 — hybrid, shape-gated | 1 (7.1%)* | 2 (22.2%) |
+
+* Measured with the #449 marker-trail rule; without it (the state #502 ships
+into) the residual is 2/14 (rows 2 and 13).
 
 Reading of the numbers:
 
@@ -143,7 +146,10 @@ Reading of the numbers:
 
 Acceptance criteria any implementation must meet against this corpus:
 
-- FN ≤ 1/14 (7.1%) and FP ≤ 2/9 (22.2%) — i.e. no worse than V2 as measured here;
+- FN ≤ 1/14 (7.1%) and FP ≤ 2/9 (22.2%) — i.e. no worse than V2 as measured
+  here. The V2 measurement includes the marker-trail rule from #449; until that
+  branch merges, row 13 is still a miss and the executable budget is FN ≤ 2/14
+  (`test/redactionCorpus.test.ts`). Tighten it back to 1/14 when #449 lands;
 - zero changes to any benign line that contains no mixed letter+digit token
   (rows 15, 16, 17, 18, 19, 21, 23 must stay byte-identical);
 - the `[REDACTED]` marker behavior of #449 must not regress (row 13);
