@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import test from "node:test";
+import test, { after } from "node:test";
 
 // UsageTracker builds a StatusBarItem in its constructor and reads workspace
 // configuration while rendering, so stub `vscode` before loading the module
@@ -46,6 +46,17 @@ const vscodeStub = {
 
 moduleLoader._load = (request, parent, isMain) =>
   request === "vscode" ? vscodeStub : originalLoad.call(moduleLoader, request, parent, isMain);
+
+// The stub must not outlive this file (#576): any suite loaded afterwards would
+// silently receive the fake vscode module instead of failing loudly. The
+// assertion lives in the hook so a future edit that drops the restore fails.
+after(() => {
+  moduleLoader._load = originalLoad;
+  assert.equal(moduleLoader._load, originalLoad, "Module._load must be restored");
+  for (const key of Object.keys(settings)) {
+    delete settings[key];
+  }
+});
 
 type UsageTrackerModule = typeof import("../src/usageTracker");
 const { UsageTracker } = moduleRequire("../src/usageTracker") as UsageTrackerModule;
@@ -166,12 +177,4 @@ test("record writes the first request before it resolves (#522 follow-up)", asyn
   const last = storage.writes.at(-1) as Array<{ requests: number; promptTokens: number }>;
   assert.equal(last[0]?.requests, 1, "the leading write must land before record resolves");
   assert.equal(last[0]?.promptTokens, 2);
-});
-
-test("debug writes", async () => {
-  const storage = fakeMemento();
-  const tracker = new UsageTracker(storage as never);
-  const before = storage.writes.length;
-  await tracker.record("glm5.3-flash", usage(2, 1) as never);
-  console.log("DBG before", before, "writes", JSON.stringify(storage.writes));
 });
