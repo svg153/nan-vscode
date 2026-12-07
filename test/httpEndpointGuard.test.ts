@@ -8,7 +8,7 @@ import {
   remoteHttpEndpoint,
 } from "../src/httpEndpointGuard";
 
-test("API base URL is machine-scoped to prevent workspace endpoint overrides", () => {
+test("API base URL is window-scoped so a workspace can pick its own gateway (#550)", () => {
   const packageJson = JSON.parse(readFileSync(resolve(__dirname, "../../package.json"), "utf8")) as {
     contributes?: {
       configuration?: {
@@ -16,12 +16,11 @@ test("API base URL is machine-scoped to prevent workspace endpoint overrides", (
       };
     };
   };
-  assert.equal(packageJson.contributes?.configuration?.properties?.["nanBuilders.apiBaseUrl"]?.scope, "machine");
+  assert.equal(packageJson.contributes?.configuration?.properties?.["nanBuilders.apiBaseUrl"]?.scope, "window");
 });
 
-test("remoteHttpEndpoint requires confirmation only for non-loopback HTTP", () => {
+test("remoteHttpEndpoint requires confirmation for non-official hosts and every plain-HTTP host", () => {
   for (const endpoint of [
-    "https://api.example.test/v1",
     "http://localhost:3000/v1",
     "http://localhost.:3000/v1",
     "http://service.localhost:3000/v1",
@@ -31,10 +30,17 @@ test("remoteHttpEndpoint requires confirmation only for non-loopback HTTP", () =
     "http://[0:0:0:0:0:0:0:1]:3000/v1",
     "http://[::ffff:127.0.0.1]:3000/v1",
     "http://[0:0:0:0:0:ffff:7f00:1]:3000/v1",
+    // The official gateway over TLS is the one endpoint that never prompts.
+    "https://api.nan.builders/v1",
+    "https://API.NAN.BUILDERS/v1",
   ]) {
     assert.equal(remoteHttpEndpoint(endpoint), undefined, endpoint);
   }
 
+  // A workspace-scoped apiBaseUrl could point anywhere, so a non-official HTTPS
+  // host is confirmed once before the API key is sent (#550).
+  assert.equal(remoteHttpEndpoint("https://api.example.test/v1"), "https://api.example.test/v1");
+  assert.equal(remoteHttpEndpoint("https://api.nan.builders.evil.test/v1"), "https://api.nan.builders.evil.test/v1");
   assert.equal(remoteHttpEndpoint("http://api.example.test:3000/v1"), "http://api.example.test:3000/v1");
   assert.equal(remoteHttpEndpoint("http://127.0.0.1.example.test/v1"), "http://127.0.0.1.example.test/v1");
 });

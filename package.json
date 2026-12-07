@@ -201,8 +201,8 @@
         "nanBuilders.apiBaseUrl": {
           "type": "string",
           "default": "https://api.nan.builders/v1",
-                  "scope": "machine",
-                  "description": "NaN Builders OpenAI-compatible API base URL. Change only for development or self-hosted compatibility testing."
+                  "scope": "window",
+                  "description": "NaN Builders OpenAI-compatible API base URL. Change only for development or self-hosted compatibility testing. Window scope so a workspace can target a different gateway; any endpoint other than the official HTTPS host asks for consent once."
                 },
         "nanBuilders.modelCacheSeconds": {
           "type": "number",
