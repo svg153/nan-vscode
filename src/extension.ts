@@ -6,6 +6,7 @@ import { NanInlineCompletionProvider } from "./inlineCompletionProvider";
 import { buildCompletionModelPickItems, completionModelFromPick } from "./completionModelPicker";
 import { buildAvailableModelPickItems, type AvailableModelOption } from "./availableModelPicker";
 import { buildProfilePickItems, profileFromPick } from "./profilePicker";
+import { ModelStatusBar } from "./modelStatusBar";
 import { NanChatModelProvider, ModelDiscoveryError } from "./provider";
 import { collectDiagnostics, DIAGNOSTICS_COPIED_MESSAGE, formatClipboardReport, formatConnectionOk, formatConnectionWarning, selectHostModels, type DiagnosticsInput } from "./providerDiagnostics";
 import {
@@ -186,6 +187,17 @@ export function activate(context: vscode.ExtensionContext): {
   }, endpointGuard);
   const usage = new UsageTracker(context.globalState, account);
   diagnostic("activate.usageTracker.created");
+  // Active model + context budget (#472). Every recorded use (chat and inline
+  // completion) flows through this wrapper so the bar refreshes in place after
+  // each request without a window restart.
+  const modelStatusBar = new ModelStatusBar();
+  context.subscriptions.push(modelStatusBar);
+  const usageWithModelBar: Pick<UsageTracker, "record"> = {
+    record: async (modelId, requestUsage) => {
+      await usage.record(modelId, requestUsage);
+      modelStatusBar.update(modelId, requestUsage);
+    },
+  };
   // One set of slots per API key, shared by chat and inline completions so the
   // gateway's per-key concurrency limit holds across both paths.
   const slotQueues = new SlotQueueRegistry(() =>
@@ -195,7 +207,7 @@ export function activate(context: vscode.ExtensionContext): {
         .get<number>("maxParallelRequests", DEFAULT_MAX_PARALLEL_REQUESTS),
     ),
   );
-  const provider = new NanChatModelProvider(context, usage, endpointGuard, slotQueues);
+  const provider = new NanChatModelProvider(context, usageWithModelBar, endpointGuard, slotQueues);
   let inlineStartupGate: (() => Promise<void>) | undefined;
   let inlineTestSource: vscode.CancellationTokenSource | undefined;
   let inlineRegistrationSelector: vscode.DocumentSelector | undefined;
@@ -216,7 +228,7 @@ export function activate(context: vscode.ExtensionContext): {
     inlineSecrets,
     endpointGuard,
     slotQueues,
-    usage,
+    usageWithModelBar,
   );
   const registerInlineCompletions = (selector: vscode.DocumentSelector): vscode.Disposable => {
     inlineRegistrationSelector = selector;
@@ -390,6 +402,9 @@ export function activate(context: vscode.ExtensionContext): {
       }
       if (event.affectsConfiguration("nanBuilders.completionModel")) {
         syncInlineCompletions();
+        // Reflect the configured completion model immediately; usage resets
+        // because the previous token total belonged to the old model.
+        modelStatusBar.update(currentCompletionModel());
       }
       if (event.affectsConfiguration("nanBuilders.maxParallelRequests")) {
         slotQueues.refresh();
