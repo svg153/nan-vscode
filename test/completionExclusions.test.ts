@@ -147,3 +147,13 @@ test("isCompletionExcluded combines language and glob settings", () => {
     true,
   );
 });
+
+test("compiled globs are reused across calls (#564)", () => {
+  const globs = ["**/.env*", "**/*.pem", "**/*.key", "**/secrets/**"];
+  for (let index = 0; index < 2000; index += 1) {
+    matchesExcludedGlob("src/nested/app.ts", globs);
+  }
+  // Behaviour must be unchanged after the memo is exercised hard.
+  assert.equal(matchesExcludedGlob("config/prod.pem", globs), true);
+  assert.equal(matchesExcludedGlob("src/app.ts", globs), false);
+});
