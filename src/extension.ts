@@ -4,6 +4,11 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { NAN_DASHBOARD_URL, NAN_DOCS_URL, PROVIDER_VENDOR, PUBLIC_COMMANDS, SECRET_API_KEY, DEFAULT_API_BASE_URL, OPEN_WALKTHROUGH_ACTION } from "./constants";
 import { configureDiagnosticFile, diagnostic, flushDiagnostics } from "./diagnostics";
+import {
+  confirmDestructive,
+  describeClearHistoryPrompt,
+  describeClearKeyPrompt,
+} from "./destructivePrompt";
 import { collectDiagnosticsBundle, DIAGNOSTICS_BUNDLE_SAVED_MESSAGE } from "./diagnosticsBundle";
 import { HttpEndpointConsentDeniedError, HttpEndpointGuard } from "./httpEndpointGuard";
 import { NanInlineCompletionProvider } from "./inlineCompletionProvider";
@@ -442,6 +447,10 @@ export function activate(context: vscode.ExtensionContext): {
           return;
         }
         if (icon === "trash") {
+          // One stray click used to erase every local total (#595).
+          if (!(await confirmDestructive(vscode.window, describeClearHistoryPrompt()))) {
+            return;
+          }
           if (await usage.clearHistory()) {
             picker.items = buildQuickPickItems(account, usage);
             vscode.window.showInformationMessage("NaN Builders local usage history cleared.");
@@ -1085,6 +1094,11 @@ async function manageProvider(
       return;
     }
     case "clear":
+      // A secret is unrecoverable once deleted, so ask first (#595). The scope
+      // says which key goes; the detail says it cannot be recovered.
+      if (!(await confirmDestructive(vscode.window, describeClearKeyPrompt(activeProfile)))) {
+        return;
+      }
       if (activeProfile) {
         await provider.clearProfileKey(activeProfile);
       } else {
@@ -1454,6 +1468,10 @@ async function manageOneProfile(
       return;
     }
     case "clearKey":
+      // Same one-click hazard as the shared key: confirm before deleting (#595).
+      if (!(await confirmDestructive(vscode.window, describeClearKeyPrompt(profileId)))) {
+        return;
+      }
       await provider.clearProfileKey(profileId);
       vscode.window.showInformationMessage(
         `NaN Builders: API key removed for profile "${profileId}". Requests that resolve to it now fail and name the profile.`,
