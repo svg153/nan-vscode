@@ -32,22 +32,32 @@ export function addUsage(
   usage: OpenAIUsage | undefined,
   today = utcDate(),
 ): DailyUsage[] {
+  // One normalization per record (#560): the rows come back sorted and capped,
+  // so a new row only needs an ordered insert followed by a bounded slice.
   const records = normalizeHistory(history, today);
   const existing = records.find((row) => row.date === today && row.modelId === modelId);
   if (existing) {
     existing.requests = addCount(existing.requests, 1);
     existing.promptTokens = addCount(existing.promptTokens, tokenCount(usage?.prompt_tokens));
     existing.completionTokens = addCount(existing.completionTokens, tokenCount(usage?.completion_tokens));
-  } else {
-    records.push({
-      date: today,
-      modelId,
-      requests: 1,
-      promptTokens: tokenCount(usage?.prompt_tokens),
-      completionTokens: tokenCount(usage?.completion_tokens),
-    });
+    return records;
   }
-  return normalizeHistory(records, today);
+  const row: DailyUsage = {
+    date: today,
+    modelId,
+    requests: 1,
+    promptTokens: tokenCount(usage?.prompt_tokens),
+    completionTokens: tokenCount(usage?.completion_tokens),
+  };
+  const index = records.findIndex((candidate) => comesBefore(row, candidate));
+  records.splice(index === -1 ? records.length : index, 0, row);
+  return records.slice(0, MAX_ROWS);
+}
+
+/** Same ordering as `normalizeHistory`: newest date first, then model id. */
+function comesBefore(row: DailyUsage, other: DailyUsage): boolean {
+  const byDate = other.date.localeCompare(row.date);
+  return byDate > 0 || (byDate === 0 && row.modelId.localeCompare(other.modelId) < 0);
 }
 
 export function formatHistory(history: readonly DailyUsage[]): string {
