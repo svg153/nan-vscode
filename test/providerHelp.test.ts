@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import test from "node:test";
 import type * as vscode from "vscode";
 import { DEFAULT_MAX_RETRIES } from "../src/retry";
+import { COMMAND_TITLES, PUBLIC_COMMANDS } from "../src/constants";
 import { DEFAULT_MAX_PARALLEL_REQUESTS, SlotQueueRegistry } from "../src/openai/slotQueue";
 
 type ModuleLoader = {
@@ -199,22 +200,29 @@ test("buildHelpOverview lists models, public commands, and limits", () => {
   const overview = buildHelpOverview(["model-a", "model-b"]);
   assert.match(overview, /model-a/);
   assert.match(overview, /model-b/);
-  for (const command of [
-    "nanBuilders.manage",
-    "nanBuilders.refreshModels",
-    "nanBuilders.testConnection",
-    "nanBuilders.showModels",
-    "nanBuilders.showDiagnostics",
-    "nanBuilders.copyDiagnostics",
-    "nanBuilders.setReasoningEffort",
-    "nanBuilders.setCompletionModel",
-    "nanBuilders.switchProfile",
-    "nanBuilders.showUsage",
-  ]) {
-    assert.match(overview, new RegExp(command.replace(".", "\\.")));
+  // Every public command is listed by its contributed title, which is what the
+  // Command Palette matches; raw ids send the user to a search that finds
+  // nothing (#598).
+  for (const command of Object.keys(PUBLIC_COMMANDS) as (keyof typeof PUBLIC_COMMANDS)[]) {
+    assert.ok(
+      overview.includes(`\`NaN Builders: ${COMMAND_TITLES[command]}\``),
+      `help must list "${command}" by title`,
+    );
+    assert.equal(overview.includes(command), false, `help must not print the raw id ${command}`);
   }
   assert.match(overview, new RegExp(String(DEFAULT_MAX_PARALLEL_REQUESTS)));
   assert.match(overview, new RegExp(String(DEFAULT_MAX_RETRIES)));
+});
+
+test("buildHelpOverview escapes gateway model ids so they cannot render markup (#598)", () => {
+  const hostile = "[click](https://evil.example) $(zap) *bold*";
+  const overview = buildHelpOverview([hostile]);
+
+  // The literal id never reaches the rendered Markdown unescaped.
+  assert.equal(overview.includes("[click](https://evil.example)"), false);
+  assert.equal(overview.includes("$(zap)"), false);
+  assert.ok(overview.includes("\\[click\\]\\(https://evil.example\\)"), "brackets are escaped");
+  assert.ok(overview.includes("$\\(zap\\)"), "the codicon opener is broken");
 });
 
 test("/help reports the overview without any gateway call, even without an API key", async () => {
@@ -227,7 +235,7 @@ test("/help reports the overview without any gateway call, even without an API k
   const part = reported[0] as FakeLanguageModelTextPart;
   assert.ok(part instanceof FakeLanguageModelTextPart);
   assert.match(part.value, /NaN Builders/);
-  assert.match(part.value, /nanBuilders\.manage/);
+  assert.match(part.value, /NaN Builders: Manage Provider/);
 });
 
 test("/capabilities behaves like /help with no fetch and no key needed", async () => {

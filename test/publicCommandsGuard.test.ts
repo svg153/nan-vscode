@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import test from "node:test";
-import { PUBLIC_COMMANDS } from "../src/constants";
+import { COMMAND_TITLES, PUBLIC_COMMANDS } from "../src/constants";
 
 /**
  * Governance guard (#455): package.json must stay aligned with PUBLIC_COMMANDS
@@ -11,7 +11,7 @@ import { PUBLIC_COMMANDS } from "../src/constants";
  */
 type Manifest = {
   activationEvents?: string[];
-  contributes?: { commands?: { command: string }[] };
+  contributes?: { commands?: { command: string; title?: string }[] };
 };
 
 const manifest = JSON.parse(readFileSync(resolve(__dirname, "../../package.json"), "utf8")) as Manifest;
@@ -120,6 +120,27 @@ test("every public command is registered in src/extension.ts (#521)", () => {
     [],
     "PUBLIC_COMMANDS entries with no registerCommand call",
   );
+});
+
+/**
+ * Third-direction guard (#598): the in-chat `/help` lists commands by their
+ * contributed title, so `COMMAND_TITLES` must match `contributes.commands`
+ * exactly. A renamed command otherwise tells the user to run something the
+ * Command Palette no longer shows.
+ */
+test("COMMAND_TITLES matches the contributed titles for every public command (#598)", () => {
+  const contributed = new Map(
+    (manifest.contributes?.commands ?? []).map((entry) => [entry.command, entry.title]),
+  );
+  for (const [key, id] of Object.entries(PUBLIC_COMMANDS)) {
+    assert.equal(
+      COMMAND_TITLES[key as keyof typeof COMMAND_TITLES],
+      contributed.get(id),
+      `title drift for ${id}`,
+    );
+  }
+  // No orphan titles: every entry in the map belongs to a public command.
+  assert.deepEqual(new Set(Object.keys(COMMAND_TITLES)), new Set(Object.keys(PUBLIC_COMMANDS)));
 });
 
 test("the registration guard notices a public command nobody registers (#521)", () => {
