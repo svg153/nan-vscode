@@ -25,9 +25,9 @@ const END = "<!-- merge-plan:end -->";
 const HEADING = /^## Tabla de PRs abiertos \(\d+, orden topológico\)$/m;
 const TITLE_LIMIT = 90;
 
-function fetchOpenPullRequests() {
+function fetchOpenPullRequests(repo) {
   const raw = execSync(
-    "gh pr list --state open --limit 500 " +
+    `gh pr list${repo ? ` --repo ${repo}` : ""} --state open --limit 500 ` +
       "--json number,title,baseRefName,headRefName,isDraft,mergeable,url",
     { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 },
   );
@@ -133,19 +133,24 @@ function replaceBlock(document, table) {
 function main(argv) {
   const check = argv.includes("--check");
   const dry = argv.includes("--dry");
-  const pullRequests = fetchOpenPullRequests();
+  const repo = argv.find((arg) => arg.startsWith("--repo="))?.slice("--repo=".length);
+  const pullRequests = fetchOpenPullRequests(repo);
   const table = renderTable(pullRequests);
   const document = fs.readFileSync(DOC, "utf8");
 
   if (check) {
+    const currentHeading = HEADING.exec(document)?.[0];
     const block = /<!-- merge-plan:start -->([\s\S]*?)<!-- merge-plan:end -->/.exec(document)?.[1] ?? "";
-    const listed = new Set([...block.matchAll(/\[#(\d+)\]/g)].map((match) => Number(match[1])));
-    const missing = table.ordered.filter((number) => !listed.has(number));
-    const stale = [...listed].filter((number) => !table.ordered.includes(number));
-    if (missing.length > 0 || stale.length > 0) {
+    const listed = [...block.matchAll(/\| \d+ \| \[#(\d+)\]/g)].map((match) => Number(match[1]));
+    if (currentHeading !== table.heading) {
+      console.error(`merge-plan desactualizado: cabecera "${currentHeading ?? "?"}", esperada "${table.heading}"`);
+      return 1;
+    }
+    if (listed.length !== table.ordered.length || listed.some((number, index) => number !== table.ordered[index])) {
+      const firstDiff = table.ordered.findIndex((number, index) => listed[index] !== number);
       console.error(
-        `merge-plan desactualizado: faltan ${missing.length} PR(s) [${missing.join(", ")}], ` +
-          `sobran ${stale.length} [${stale.join(", ")}]`,
+        `merge-plan desactualizado: orden/PRs distintos en la posicion ${firstDiff + 1} ` +
+          `(documento #${listed[firstDiff] ?? "—"} vs GitHub #${table.ordered[firstDiff] ?? "—"}).`,
       );
       return 1;
     }
@@ -159,7 +164,8 @@ function main(argv) {
     return 0;
   }
 
-  fs.writeFileSync(DOC, `${replaceBlock(document, table)}\n`);
+  const output = replaceBlock(document, table).replace(/\s*$/, "\n");
+  fs.writeFileSync(DOC, output);
   console.log(`merge-plan regenerado (${table.ordered.length} PRs abiertos).`);
   return 0;
 }
