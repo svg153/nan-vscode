@@ -209,3 +209,31 @@ el snapshot con el comando de arriba y actualizar este documento en un PR nuevo.
 ---
 
 *Generado por la Software Factory (round 12, issue #457). Documentación: sin cambios de código.*
+
+## Integración PUBLIC_COMMANDS × stack de export (#483)
+
+La tabla anterior es previa a #465/#468 y #479; al mergear ambos stacks aparece
+una colisión que el guard detecta:
+
+- **Stack governance**: #465 (`task/issue-455`) → #478 (`task/issue-468`)
+  definen `PUBLIC_COMMANDS` en `src/constants.ts` y el guard bidireccional
+  `test/publicCommandsGuard.test.ts` (contributes.commands, activationEvents y
+  registros literales en `src/extension.ts`).
+- **Stack export**: #460 (`task/issue-430`) → #479 (`task/issue-471`) añaden
+  `nanBuilders.exportConversation` y `nanBuilders.exportConversationHtml` al
+  manifiesto y a `extension.ts`, pero no a `PUBLIC_COMMANDS`.
+
+Mergear ambos en main deja el guard en rojo: faltan los dos ids en
+`PUBLIC_COMMANDS` (igualdad bidireccional) y los dos `onCommand:` del manifiesto
+quedan como eventos muertos.
+
+Orden recomendado y resolución:
+
+1. Mergear primero el stack governance (#465 → #478).
+2. Mergear después el stack export (#460 → #479) **rebasado sobre main** tras el
+   paso 1, añadiendo los dos ids de export a `PUBLIC_COMMANDS`.
+3. Verificar con `npm run test:unit` (incluye `publicCommandsGuard.test.ts`).
+
+La rama `task/issue-483` aplica ya esta resolución (mergea ambos stacks y añade
+los dos ids); su diff frente a la unión de los stacks es solo el bloque
+`PUBLIC_COMMANDS`.
