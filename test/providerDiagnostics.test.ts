@@ -354,6 +354,30 @@ test("formatEndpointForDisplay redacts key and token parameter aliases", () => {
   assert.match(display, /^https:\/\/api\.nan\.builders\/v1\?key=\*{6}&token=\*{6}&access_token=\*{6}&model=gpt$/);
 });
 
+test("formatEndpointForDisplay redacts every credential param when several share one query string", () => {
+  const display = formatEndpointForDisplay(
+    "https://api.nan.builders/v1?api_key=one&token=two&secret=three&other=keep",
+  );
+
+  assert.equal(display.includes("one"), false);
+  assert.equal(display.includes("two"), false);
+  assert.equal(display.includes("three"), false);
+  assert.equal(
+    display,
+    "https://api.nan.builders/v1?api_key=******&token=******&secret=******&other=keep",
+    "iteration over the parameter names must not stop after the first redaction",
+  );
+  assert.equal(display.split("******").length - 1, 3, "every credential param is replaced exactly once");
+});
+
+test("formatEndpointForDisplay collapses repeated credential param names into one redacted entry", () => {
+  const display = formatEndpointForDisplay("https://api.nan.builders/v1?token=first&token=second&region=eu");
+
+  assert.equal(display.includes("first"), false);
+  assert.equal(display.includes("second"), false);
+  assert.equal(display, "https://api.nan.builders/v1?token=******&region=eu");
+});
+
 test("formatEndpointForDisplay never echoes a malformed URL", () => {
   const display = formatEndpointForDisplay(`api.nan.builders/v1?api_key=${SENTINEL_KEY}`);
 
