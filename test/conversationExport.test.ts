@@ -75,7 +75,7 @@ test("redactSensitive removes full quoted multi-word secret values (#430)", () =
   assert.equal(redactSensitive('{"token": "first second"}'), '{"token=[REDACTED]"}');
   assert.equal(redactSensitive('{"secret": "a b c"}'), '{"secret=[REDACTED]"}');
   // Unquoted key with quoted value (Markdown export shape).
-  assert.equal(redactSensitive('password = "my real pass"'), 'password=[REDACTED]"');
+  assert.equal(redactSensitive('password = "my real pass"'), 'password=[REDACTED]');
 });
 
 test("redactSensitive keeps single-word and already-redacted values stable (#430)", () => {
@@ -337,6 +337,28 @@ test("redactSensitive redacts always-credential URL params whatever their value 
   assert.equal(redactSensitive("https://host/?signature=xyz"), "https://host/?signature=[REDACTED]");
   assert.equal(redactSensitive("https://host/?bearer=x"), "https://host/?bearer=[REDACTED]");
   assert.equal(redactSensitive("https://host/?id_token=abc&ext=1"), "https://host/?id_token=[REDACTED]&ext=1");
+});
+
+test("redactSensitive applies the V2 shape gate to marker-less quoted values (#502)", () => {
+  // Secret-shaped: >= 8 chars and vendor prefix or mixed letter+digit.
+  assert.equal(redactSensitive('token: "Tr0ub4dour&3"'), "token=[REDACTED]");
+  assert.equal(redactSensitive('secret: "Abc12345xyz"'), "secret=[REDACTED]");
+  assert.equal(redactSensitive('session token: "u8Hx2kQw9pLm"'), "session token=[REDACTED]");
+
+  // Shape-undetectable, prose, a URL, and the marker itself stay untouched.
+  assert.equal(redactSensitive('token: "hunter2"'), 'token: "hunter2"');
+  assert.equal(redactSensitive('Set token: "enabled" in the config.'), 'Set token: "enabled" in the config.');
+  assert.equal(redactSensitive('The secret: "top secret sauce" is a phrase.'), 'The secret: "top secret sauce" is a phrase.');
+  assert.equal(redactSensitive('token: "https://example.com/x"'), 'token: "https://example.com/x"');
+  assert.equal(redactSensitive('token: "[REDACTED]"'), 'token: "[REDACTED]"');
+});
+
+test("redactSensitive no longer leaves a dangling closing quote on strict keys (#502)", () => {
+  assert.equal(
+    redactSensitive('api_key: "not-a-real-80char-key-value-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"'),
+    "api_key=[REDACTED]",
+  );
+  assert.equal(redactSensitive('password = "my real pass"'), "password=[REDACTED]");
 });
 
 test("redactSensitive keeps & and # inside non-URL credential values", () => {

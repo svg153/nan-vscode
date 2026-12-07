@@ -20,13 +20,16 @@ const corpus = JSON.parse(
 ) as Corpus;
 
 /**
- * Baseline measured on this branch (#501). The five prose misses are the
- * marker-less `secret|token:` rows the ADR leaves to policy V2, plus row 13,
- * whose marker-trail rule arrives with #449; row 22 is the documented
- * dangling-quote artifact. The V2 work (#502) tightens these numbers — budget
- * changes must update the ADR in the same PR.
+ * Budget after the V2 policy (#502). Residuals:
+ * - FN 2: row s2 (`hunter2`) is shape-undetectable by design, and row s13
+ *   (`password=[REDACTED] hunter2`) needs the marker-trail rule from #449;
+ *   #449 drops this to 1.
+ * - FP 2: row b20 (`token: "gpt-4o-mini"`, a quoted model id that looks
+ *   secret-shaped) and row b22 (a long benign value after a strict key, which
+ *   the ADR already counts as an FP for every variant).
+ * Budget changes must update the ADR in the same PR.
  */
-const PROSE_BUDGET = { falseNegatives: 5, falsePositives: 1 };
+const PROSE_BUDGET = { falseNegatives: 2, falsePositives: 2 };
 const URL_BUDGET = { falseNegatives: 0, falsePositives: 0 };
 
 function evaluate(rows: CorpusRow[]): { falseNegatives: string[]; falsePositives: string[] } {
