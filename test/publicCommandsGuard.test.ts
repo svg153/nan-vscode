@@ -94,14 +94,19 @@ test("src/extension.ts registers no orphan literal command ids (#468)", () => {
  * only declared. registerCommand(PUBLIC_COMMANDS.key) and a literal id are both
  * accepted; a key that is never registered means the palette entry is dead.
  */
+/** Expands the pattern metacharacters CodeQL flags; `$&` means "the match". */
+function escapeRegExpLiteral(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 export function findUnregisteredCommands(
   source: string,
   commands: Record<string, string>,
 ): string[] {
   const unregistered: string[] = [];
   for (const [key, id] of Object.entries(commands)) {
-    const viaConstant = new RegExp("registerCommand\\(\\s*PUBLIC_COMMANDS\\." + key + "\\b");
-    const viaLiteral = new RegExp("registerCommand\\(\\s*[\"']" + id.replace(/\./g, "\\.") + "[\"']");
+    const viaConstant = new RegExp("registerCommand\\(\\s*PUBLIC_COMMANDS\\." + escapeRegExpLiteral(key) + "\\b");
+    const viaLiteral = new RegExp("registerCommand\\(\\s*[\"']" + escapeRegExpLiteral(id) + "[\"']");
     if (!viaConstant.test(source) && !viaLiteral.test(source)) {
       unregistered.push(key);
     }
@@ -166,4 +171,26 @@ test("status-bar sources drive clicks through PUBLIC_COMMANDS (#552)", () => {
 test("the status-bar guard notices a literal command id (#552)", () => {
   const simulated = 'this.item.command = "nanBuilders.showUsage";';
   assert.deepEqual(findLiteralCommandInStatusBar(simulated), ['"nanBuilders.showUsage"']);
+});
+
+test("findUnregisteredCommands escapes regex metacharacters in ids and keys (#581)", () => {
+  // A command id with regex syntax must be matched literally, not compiled.
+  const commands = { "a+b": "nanBuilders.a+b", c: "(paren)" };
+  const source = [
+    "registerCommand(PUBLIC_COMMANDS['a+b'], handler);",
+    'registerCommand("nanBuilders.a+b", handler);',
+    'registerCommand("(paren)", handler);',
+  ].join("\n");
+
+  assert.deepEqual(findUnregisteredCommands(source, commands), []);
+});
+
+test("findUnregisteredCommands still reports a genuinely missing command (#581)", () => {
+  assert.deepEqual(
+    findUnregisteredCommands("registerCommand(PUBLIC_COMMANDS.manage, handler);", {
+      manage: "nanBuilders.manage",
+      missing: "nanBuilders.missing",
+    }),
+    ["missing"],
+  );
 });
