@@ -349,8 +349,9 @@
         "audit:dependencies": "node scripts/dependency-audit.cjs",
         "verify:workflows": "node scripts/verify-workflows.cjs",
     "merge-plan:check": "node scripts/merge-plan.cjs --check",
-        "check": "npm run clean && npm run compile && npm run verify:workflows && npm run test:unit && npm run test:extension && npm run test:insiders",
+        "check": "npm run clean && npm run compile && npm run verify:workflows && npm run lint && npm run test:unit && npm run test:extension && npm run test:insiders",
     "package": "vsce package --no-dependencies",
+    "lint": "oxlint",
     "lint:commits": "commitlint --from=HEAD~1 --to=HEAD",
     "release": "semantic-release",
     "prepare": "husky"
@@ -370,6 +371,7 @@
     }
   },
   "devDependencies": {
+    "oxlint": "^1.96.0",
     "@commitlint/cli": "^21.2.3",
     "@commitlint/config-conventional": "^21.2.3",
     "@semantic-release/changelog": "^7.0.0",

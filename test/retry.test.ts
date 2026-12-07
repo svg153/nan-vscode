@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   MAX_RETRY_DELAY_MS,
-  RETRY_BASE_DELAY_MS,
   resolveMaxRetries,
   retryDelayMs,
   waitForRetry,

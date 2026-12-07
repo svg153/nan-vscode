@@ -54,7 +54,7 @@ function verifyWorkflowText(name, text) {
       }
     }
 
-    if (/^permissions:/.test(line)) {
+    if (line.startsWith("permissions:")) {
       hasTopLevelPermissions = true;
     }
     if (/^\s*permissions:\s*write-all/.test(line)) {

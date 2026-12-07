@@ -2,7 +2,6 @@
 
 const { spawnSync } = require("node:child_process");
 const { resolve } = require("node:path");
-const { execSync } = require("node:child_process");
 
 const root = resolve(__dirname, "..");
 
