@@ -225,29 +225,39 @@ test("treats a null credits block as absent and rejects a malformed one", async 
     }),
     (error: unknown) => error instanceof UsageApiError && error.kind === "malformed",
   );
-  await assert.rejects(
-    fetchUsagePage({
-      baseUrl: BASE_URL,
-      apiKey: "k",
-      fetchImpl: async () =>
-        json(
-          reportPayload({
-            data: [
-              {
-                date: "2026-09-17",
-                model: "mimo-v2.6-flash",
-                prompt_tokens: 100,
-                cached_tokens: 0.5,
-                completion_tokens: 50,
-                total_tokens: 150,
-                api_requests: 3,
-              },
-            ],
-          }),
-        ),
-    }),
-    (error: unknown) => error instanceof UsageApiError && error.kind === "malformed",
-  );
+  // A single unusable row is dropped rather than blanking the whole panel
+  // (#617). The good row beside it survives, and the totals are untouched
+  // because they are full-window values from the server.
+  const partial = await fetchUsagePage({
+    baseUrl: BASE_URL,
+    apiKey: "k",
+    fetchImpl: async () =>
+      json(
+        reportPayload({
+          data: [
+            {
+              date: "2026-09-17",
+              model: "mimo-v2.6-flash",
+              prompt_tokens: 100,
+              cached_tokens: 0.5,
+              completion_tokens: 50,
+              total_tokens: 150,
+              api_requests: 3,
+            },
+            {
+              date: "2026-09-17",
+              model: "glm5.3-flash",
+              prompt_tokens: 10,
+              completion_tokens: 5,
+              total_tokens: 15,
+              api_requests: 1,
+            },
+          ],
+        }),
+      ),
+  });
+  assert.equal(partial.rows.length, 1);
+  assert.equal(partial.rows[0]?.model, "glm5.3-flash");
 });
 
 test("rejects a usage page that advertises more rows without a cursor", async () => {
