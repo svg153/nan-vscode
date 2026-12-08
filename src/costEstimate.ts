@@ -60,7 +60,16 @@ export function formatCost(usd: number | undefined): string {
   }
   if (usd < 0.01) {
     const tiny = usd.toFixed(4);
-    return tiny === "0.0000" ? "<$0.0001" : `$${tiny}`;
+    if (tiny === "0.0000") {
+      return "<$0.0001";
+    }
+    // 0.00995 rounds to "0.0100" in this branch while 0.01 prints "$0.01":
+    // the same amount must not render two ways, so promote to the cent branch
+    // (#621).
+    if (tiny === "0.0100") {
+      return "$0.01";
+    }
+    return `$${tiny}`;
   }
   return `$${usd.toFixed(2)}`;
 }
