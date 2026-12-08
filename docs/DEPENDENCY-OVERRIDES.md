@@ -1,108 +1,53 @@
-# Dependency Overrides Strategy
+# Dependency overrides strategy
 
-Este documento explica los `overrides` en `package.json` y por qué cada uno es necesario.
+This document explains the `overrides` block in `package.json`. It is kept honest by
+`test/dependencyOverrides.test.ts`, which fails when a pin exists in `package.json` and
+not here, or here and not in `package.json`.
 
-## Overview
+Advice triage (which advisories remain, why, and when the exception is reviewed) lives in
+[`DEPENDENCY-AUDIT.md`](DEPENDENCY-AUDIT.md). This file covers only the overrides themselves.
 
-Los overrides fuerzan versiones específicas de dependencias transitivas para:
-1. Remediar alertas de seguridad de Dependabot
-2. Evitar vulnerabilidades en dependencias de desarrollo
-3. Mantener compatibilidad con el toolchain de release
+## Why overrides exist
 
-## Overrides activos
+The extension has **no production dependencies** and packages with
+`vsce package --no-dependencies`, so every dependency below is development or release
+tooling. Overrides are used to:
 
-### Toolchain y build (de `main`)
+1. move a transitive copy above an advisory range where the consumer's declared range allows it;
+2. keep one version of a glob matcher across `vsce`, `glob` and `test-exclude`;
+3. select the `npm` release that semantic-release drives, because several advisories are in
+   copies bundled inside the `npm` tarball and can only be reached by choosing the `npm` version.
 
-| Paquete | Versión fija | Razón |
-|---------|--------------|-------|
-| `@vscode/vsce` | `minimatch: 11.0.9` | Evita vulnerabilidad en minimatch (usado por vsce para globbing) |
-| `glob` | `minimatch: 11.0.9` | Evita vulnerabilidad en minimatch (usado por glob para pattern matching) |
-| `npm` | `^12.2.1` | Fuerza npm 12+ para compatibilidad con overrides y dependencias modernas |
-| `test-exclude` | `glob: 14.0.6`, `minimatch: 11.0.9` | Evita vulnerabilidades en glob/minimatch usados por c8 (coverage) |
+## Active overrides
 
-### Seguridad (Dependabot remediation)
+| Package | Pin | Why |
+|---------|-----|-----|
+| `@vscode/vsce` | `minimatch: 11.0.10` | One minimatch version across the packaging toolchain; `11.0.10` is above every minimatch advisory range. |
+| `glob` | `minimatch: 11.0.10` | Same matcher version for the `glob` consumer instead of its own nested copy. |
+| `test-exclude` | `glob: 14.0.6`, `minimatch: 11.0.10` | `c8`'s coverage consumer gets the patched `glob` and the shared matcher. |
+| `cross-spawn` | `^7.1.1` | Command injection on Windows is fixed in `7.0.6`; this keeps the newest 7.x. |
+| `npm` | `^12.2.1` | `semantic-release` runs the npm CLI; this pin ships the `tar`, `minimatch` and `glob` copies recorded in the audit doc. |
 
-| Paquete | Versión fija | Vulnerabilidad | Severidad | Referencia |
-|---------|--------------|----------------|-----------|------------|
-| `tar` | `^7.5.24` | Symlink/PAX/DoS vulnerabilities | 8 high | [GHSA-...]() |
-| `glob` | `^11.0.0` | braceExpandMax issue | 2 medium | [GHSA-...]() |
-| `cross-spawn` | `^7.0.6` | Command injection on Windows | critical | [GHSA-...]() |
-| `handlebars` | `^4.7.8` | JavaScript injection | critical | [GHSA-...]() |
-| `undici` | `^7.0.0` | DoS vulnerabilities | high | [GHSA-...]() |
-| `brace-expansion` | `^2.0.2` | DoS via nested brace groups | high | [GHSA-...]() |
+**String vs object**: an object override targets one sub-dependency and leaves the rest alone,
+which is why the matcher pins are nested. A string override replaces every instance of that
+package.
 
-## Procedimiento de actualización
+## Not overridden on purpose
 
-### 1. Verificar vulnerabilidades actuales
+`tar`, `handlebars`, `undici` and `brace-expansion` are **not** listed above. Their remaining
+advisory rows point at copies bundled inside the `npm` tarball (`inBundle: true`), which an
+override cannot redirect, or at ranges with no fixed release. Those rows are tracked with a
+review date in [`DEPENDENCY-AUDIT.md`](DEPENDENCY-AUDIT.md). Do not add an override for a
+package just because `npm audit` names it — check whether the copy is bundled first, or the
+override will either do nothing or break the release toolchain.
 
-```bash
-npm audit
-npm audit --json  # Para análisis programático
-```
+## Procedure
 
-### 2. Identificar paquetes afectados
-
-```bash
-npm ls <package-name> --all  # Ver qué dependencias usan el paquete vulnerable
-npm ls tar glob cross-spawn handlebars undici brace-expansion
-```
-
-### 3. Actualizar overrides
-
-Editar `package.json` → campo `overrides`:
-
-```json
-{
-  "overrides": {
-    "package-name": "^fixed-version",
-    "nested-package": {
-      "sub-dependency": "fixed-version"
-    }
-  }
-}
-```
-
-**Nota**: Los overrides anidados (objeto) son más específicos que los de cadena (string). Usar objeto cuando se necesita forzar solo una sub-dependencia.
-
-### 4. Regenerar lock file
-
-```bash
-npm install
-```
-
-### 5. Validar
-
-```bash
-npm audit           # Verificar que la vulnerabilidad se resolvió
-npm run check       # Asegurar que tests pasan
-npm run package     # Verificar que el build funciona
-```
-
-### 6. Documentar
-
-Actualizar este archivo con:
-- Paquete y versión fija
-- Vulnerabilidad remediada (con referencia GHSA si existe)
-- Severidad
-- Fecha de adición del override
-
-## Mantenimiento
-
-### Revisión periódica
-
-- **Frecuencia**: mensual o tras cada Dependabot alert
-- **Acción**: ejecutar `npm audit` y revisar si los overrides siguen siendo necesarios
-- **Remoción**: si una vulnerabilidad se fija en la versión upstream, remover el override y verificar que `npm audit` sigue limpio
-
-### Conflictos con Dependabot
-
-Dependabot puede sugerir actualizaciones que conflicts con overrides. En ese caso:
-1. Verificar si el override aún es necesario (`npm audit`)
-2. Si la vulnerabilidad se resolvió upstream, remover el override
-3. Si no, mantener el override y marcar la sugerencia de Dependabot como ignorada con razón
-
-## Referencias
-
-- [npm overrides documentation](https://docs.npmjs.com/cli/v10/configuring-npm/package-json#overrides)
-- [Dependabot alerts](https://github.com/svg153/nan-vscode/security/dependabot)
-- [npm audit documentation](https://docs.npmjs.com/cli/v10/commands/npm-audit)
+1. **Find the real path.** `npm ls <package> --all` shows which consumer resolves the copy;
+   `npm audit --json` shows whether the fix is inside a bundle.
+2. **Change one pin.** Edit `package.json` → `overrides`, and update the table above in the
+   same commit so `test/dependencyOverrides.test.ts` stays green.
+3. **Regenerate the lockfile.** `npm install`, then `npm ls <package> --all` to confirm the
+   resolved version.
+4. **Re-verify the gates.** `npm run audit:dependencies`, `npm run check`, `npm run package`.
+   A pin that breaks the toolchain shows up as a lint, coverage or packaging failure.
