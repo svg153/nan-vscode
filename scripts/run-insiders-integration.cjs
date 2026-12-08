@@ -23,8 +23,15 @@ if (process.platform === "linux" && !process.env.DISPLAY) {
       `--extensions-dir=${path.join(root, ".vscode-test", "extensions")}`,
       "--disable-extensions",
     ],
-  }).catch((error) => {
-    console.error(`Insiders integration runner failed (${error.name}; details redacted).`);
-    process.exitCode = 1;
-  });
+  }).then(
+    // `runTests` resolves with the test process exit code. Ignoring it let a
+    // failing integration suite exit 0, so the CI step could never fail (#625).
+    (code) => {
+      process.exitCode = Number.isInteger(code) ? code : 1;
+    },
+    (error) => {
+      console.error(`Insiders integration runner failed (${error.name}; details redacted).`);
+      process.exitCode = 1;
+    },
+  );
 }

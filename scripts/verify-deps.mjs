@@ -99,6 +99,29 @@ if (errors.length > 0) {
   process.exit(1);
 }
 
+// A per-entry acceptance rule is not enough on its own: stripping `resolved`
+// and `integrity` from every entry made the check "pass" while verifying
+// nothing. Require a floor of actually verified hashes so the gate cannot be
+// emptied out (#625).
+const scanned = Object.keys(packages).filter((pkgPath) => pkgPath !== "").length;
+// Per-entry acceptance is not enough on its own: stripping `resolved` AND
+// `integrity` from every entry made each one look like a bundled dependency, so
+// the check "passed" while verifying nothing. An entry that declares a version
+// and is not a workspace link is expected to carry a hash, so a lockfile full
+// of those with zero verified hashes is a stripped lockfile, not a bundled one
+// (#625).
+const registryExpected = Object.entries(packages).filter(([pkgPath, node]) => {
+  if (pkgPath === "" || !node || typeof node !== "object") return false;
+  return typeof node.version === "string" && node.link !== true;
+}).length;
+if (registryExpected > 0 && withIntegrity === 0) {
+  console.error(
+    `Dependency integrity check failed: ${registryExpected} versioned entries but no integrity hash ` +
+      "anywhere, so nothing was verified. This is what a lockfile with its hashes stripped looks like.",
+  );
+  process.exit(1);
+}
+
 console.log(
-  `Dependency integrity check passed: ${Object.keys(packages).length} entries scanned, ${withIntegrity} with verified integrity.`
+  `Dependency integrity check passed: ${scanned} entries scanned, ${withIntegrity} with verified integrity.`
 );

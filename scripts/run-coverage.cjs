@@ -38,5 +38,14 @@ const gateResult = spawnSync(
   { cwd: root, stdio: "inherit" },
 );
 
-// Exit with test failure status if tests failed, otherwise use gate status
-process.exit(c8Result.status !== 0 ? c8Result.status : gateResult.status);
+// A failed spawn reports status null, and `process.exit(null)` exits 0, so a
+// broken npx/c8 launch used to pass the coverage gate without running a single
+// test (#625).
+const testStatus = Number.isInteger(c8Result.status) ? c8Result.status : 1;
+if (c8Result.error) {
+  console.error(`Coverage run could not start: ${c8Result.error.code ?? "unknown"}.`);
+}
+if (testStatus !== 0) {
+  process.exit(testStatus);
+}
+process.exit(Number.isInteger(gateResult.status) ? gateResult.status : 1);

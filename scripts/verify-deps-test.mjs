@@ -28,6 +28,15 @@ const CASES = [
   { name: "valid-sha384", expect: "pass", packages: { "": {}, "node_modules/x": { resolved: "https://registry.npmjs.org/x.tgz", integrity: SHA384 } } },
   { name: "bundled-noartifacts", expect: "pass", packages: { "": {}, "node_modules/npm/node_modules/y": {} } },
   { name: "workspace-link-entry", expect: "pass", packages: { "": {}, "packages/foo": { name: "foo", link: true } } },
+  {
+    name: "stripped-hashes",
+    expect: "fail",
+    packages: {
+      "": {},
+      "node_modules/a": { version: "1.0.0" },
+      "node_modules/b": { version: "2.0.0" }
+    }
+  },
   { name: "real-lockfile", expect: "pass", packages: REAL_LOCK }
 ];
 
