@@ -66,20 +66,27 @@ async function buildSnapshot({ force = false } = {}) {
   if (!cfg.hasKey) {
     return base;
   }
+  // Only a failed fetch of the SAME resource may leave an error on screen. A
+  // transient blip used to set cache.lastError that nothing but saving settings
+  // cleared, so every later snapshot carried a red banner and a "Warning:" line
+  // in the agent result even though the data was current (#623).
+  let modelsError;
+  let usageError;
   if (force || !cache.models || Date.now() - cache.models.at > MODELS_TTL_MS) {
     try {
       cache.models = { list: await fetchModels(cfg), at: Date.now() };
     } catch (error) {
-      cache.lastError = describe(error, cfg);
+      modelsError = describe(error, cfg);
     }
   }
   if (force || !cache.usage || Date.now() - cache.usage.at > USAGE_TTL_MS) {
     try {
       cache.usage = { data: composeUsage(await fetchUsage(cfg)), at: Date.now() };
     } catch (error) {
-      cache.lastError = describe(error, cfg);
+      usageError = describe(error, cfg);
     }
   }
+  cache.lastError = modelsError ?? usageError;
   base.error = cache.lastError;
   base.models = cache.models ? modelsForView(cache.models.list) : null;
   base.usage = cache.usage ? { ...cache.usage.data, fetchedAt: cache.usage.at } : null;

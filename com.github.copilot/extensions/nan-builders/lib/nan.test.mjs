@@ -246,3 +246,66 @@ test("fetchUsage refuses non-loopback plain HTTP before hitting the network", as
     globalThis.fetch = original;
   }
 });
+
+test("redactSecret masks key-shaped secrets this client never configured (#623)", () => {
+  // The gateway can echo a credential the plugin does not hold, and the message
+  // reaches the canvas banner and the agent tool result.
+  const cases = [
+    "sk-" + "a".repeat(20),
+    "ghp_" + "b".repeat(24),
+    "glpat-" + "c".repeat(20),
+    "xoxb-" + "0".repeat(12),
+    "AIza" + "d".repeat(24),
+    "Bearer " + "e".repeat(24),
+  ];
+  for (const secret of cases) {
+    const redacted = redactSecret(`upstream said ${secret} is bad`, undefined);
+    assert.equal(redacted.includes(secret), false, `unmasked: ${secret.slice(0, 6)}`);
+    assert.match(redacted, /\[REDACTED\]/);
+  }
+  // Ordinary text is untouched.
+  assert.equal(redactSecret("rate limit exceeded", undefined), "rate limit exceeded");
+});
+
+test("a 401 body that echoes a credential never reaches the message (#623)", async () => {
+  const original = globalThis.fetch;
+  const echoed = "sk-" + "a".repeat(24);
+  try {
+    globalThis.fetch = async () =>
+      jsonResponse(401, { error: { message: `invalid key ${echoed} for this account` } });
+    await assert.rejects(
+      fetchUsage({ baseUrl: DEFAULT_BASE_URL, apiKey: "different-key" }, { startDate: "2026-01-01", endDate: "2026-01-31" }),
+      (error) => {
+        assert.equal(error.kind, "unauthorized");
+        assert.equal(error.message.includes(echoed), false);
+        assert.match(error.message, /\[REDACTED\]/);
+        return true;
+      },
+    );
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("truncated reports that the page cap stopped mid-paging (#623)", async () => {
+  const original = globalThis.fetch;
+  // Every page advertises more: the loop stops at its page cap with data left,
+  // which is what the "older rows are omitted" note depends on.
+  try {
+    globalThis.fetch = async () =>
+      jsonResponse(200, {
+        object: "usage.report",
+        data: [{ date: "2026-01-01", model: "qwen3.8-flash", total_tokens: 1, prompt_tokens: 1, completion_tokens: 0, api_requests: 1 }],
+        totals: { prompt_tokens: 1, completion_tokens: 0, total_tokens: 1, api_requests: 1, by_model: [] },
+        has_more: true,
+        next_cursor: "always-more",
+      });
+    const report = await fetchUsage(
+      { baseUrl: DEFAULT_BASE_URL, apiKey: "sk-test" },
+      { startDate: "2026-01-01", endDate: "2026-01-31" },
+    );
+    assert.equal(report.truncated, true);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
