@@ -33,6 +33,11 @@ function verifyWorkflowText(name, text) {
   const lines = text.split(/\r?\n/);
   let hasTopLevelPermissions = false;
   let securityWriteScopes = [];
+  // The scope check used to key on the workflow FILENAME, so the `codeql` job
+  // inside ci.yml was invisible to it and could gain a wider write scope
+  // unnoticed. Track the current job id as well (#625).
+  let currentJob;
+  let inJobs = false;
 
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index];
@@ -57,12 +62,22 @@ function verifyWorkflowText(name, text) {
     if (line.startsWith("permissions:")) {
       hasTopLevelPermissions = true;
     }
+    if (line.startsWith("jobs:")) {
+      inJobs = true;
+    } else if (inJobs) {
+      const job = /^ {2}([A-Za-z0-9_-]+):\s*$/.exec(line);
+      if (job) {
+        currentJob = job[1];
+      }
+    }
     if (/^\s*permissions:\s*write-all/.test(line)) {
       problems.push(`${name}:${lineNo}: write-all grants every scope; grant the scopes the job needs`);
     }
 
     const scope = /^\s+([a-z-]+):\s*(read|write|none)\s*(?:#.*)?$/.exec(line);
-    if (scope && SECURITY_WORKFLOW.test(name) && scope[2] === "write") {
+    const isSecurityContext =
+      SECURITY_WORKFLOW.test(name) || (currentJob !== undefined && SECURITY_WORKFLOW.test(currentJob));
+    if (scope && isSecurityContext && scope[2] === "write") {
       securityWriteScopes.push({ scope: scope[1], lineNo });
     }
   }
