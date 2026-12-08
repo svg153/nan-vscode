@@ -5,7 +5,7 @@ CI runs `npm audit --json --package-lock-only` against `package-lock.json` and p
 - `summary.md` is the readable list of vulnerable packages, severity, direct/transitive status, installed dependency paths, advisory links, and available fixes.
 - `audit.json` is the complete machine-readable npm audit response.
 
-The audit includes production and development dependencies. It does not update dependencies or fail the workflow for reported advisories. A failure to run the audit or parse its response remains a CI error so a missing report is not presented as a clean audit.
+The audit includes production and development dependencies. It does not update dependencies. **CRITICAL-severity advisories fail the audit script and block CI**; high, moderate, and low advisories remain non-blocking warnings so transitive-dependency churn does not break the build. A failure to run the audit or parse its response remains a CI error so a missing report is not presented as a clean audit. The script also accepts an audit JSON fixture (`node scripts/dependency-audit.cjs <audit.json>`) so the gate can be tested without running `npm audit`; the gate logic itself is exported as `evaluateAudit`. Fixture runs only evaluate the gate — they never write or overwrite the `dependency-audit/` artifacts published by CI.
 
 Since 2026-11-16 a separate **blocking** gate exists for *new* advisories only: `.github/workflows/dependency-review.yml` fails any PR that introduces a vulnerable package version (GitHub Advisory Database, severity >= moderate). This respects the policy below — the pre-existing baseline described here does not fail PRs.
 
@@ -13,7 +13,7 @@ Since 2026-11-16 a separate **blocking** gate exists for *new* advisories only: 
 
 Review the artifact on each CI run. For each advisory, confirm whether the affected package is used in the extension's runtime or only in development tooling, inspect the listed dependency path and advisory, then assign an owner and remediation issue or document a reasoned exception with an expiry/review date. Prefer updating the narrowest responsible direct dependency and verify the resulting lockfile with the project checks.
 
-Do not introduce a blocking audit threshold until the existing baseline has been triaged, remediation or time-bounded exceptions are tracked, and maintainers have agreed on severity and dependency scope. Re-evaluate the gate after that work; do not treat the current non-blocking report as permanent acceptance of new advisories.
+Do not raise the blocking threshold above `critical` (e.g. to include high) until the remaining baseline exceptions are fully remediated and maintainers have agreed on severity and dependency scope. The critical `cross-spawn` advisory was resolved via the `^7.1.1` override (#462, see the baseline triage below), which is what made the critical-only gate viable (#219); re-evaluate the gate after that work, and do not treat the non-blocking report of high/moderate/low advisories as permanent acceptance.
 
 ## Critical and high baseline triage (2026-11-02)
 
