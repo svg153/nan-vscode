@@ -69,6 +69,24 @@ test("emits final usage metadata", () => {
   ]);
 });
 
+test("drops a malformed usage frame instead of forwarding it (#607)", () => {
+  const decoder = new OpenAIStreamDecoder();
+  // A gateway that sends string counts must not reach a counter: the string
+  // used to be concatenated and the panel printed "NaN tokens".
+  const events = decoder.push(
+    'data: {"choices":[],"usage":{"prompt_tokens":"1234","completion_tokens":null}}\n',
+  );
+  assert.deepEqual(events, []);
+});
+
+test("keeps the usable half of a partly malformed usage frame (#607)", () => {
+  const decoder = new OpenAIStreamDecoder();
+  const events = decoder.push(
+    'data: {"choices":[],"usage":{"prompt_tokens":"oops","completion_tokens":4}}\n',
+  );
+  assert.deepEqual(events, [{ type: "usage", usage: { completion_tokens: 4 } }]);
+});
+
 test("accepts an SSE line exactly at its configured character limit", () => {
   const decoder = new OpenAIStreamDecoder();
   const prefix = 'data: {"choices":[{"delta":{"content":"x"}}]}';

@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { creditProgress, percentOf, quotaSummaryItems, roundCredits, sumCredits, unmeteredNote } from "../src/quotaCatalog";
+import {
+  compactTokens,
+  creditProgress,
+  percentOf,
+  quotaSummaryItems,
+  roundCredits,
+  sumCredits,
+  unmeteredNote,
+} from "../src/quotaCatalog";
 
 test("shows how each model is billed beside this extension's local-only usage", () => {
   const items = quotaSummaryItems(new Map([["glm5.3", { requests: 2, tokens: 250_000 }]]));
@@ -84,4 +92,16 @@ test("never fabricates a percentage without a positive allowance", () => {
   assert.equal(percentOf(10, -5), 0);
   assert.equal(percentOf(Number.POSITIVE_INFINITY, 20_000), 0);
   assert.equal(percentOf(10, Number.NaN), 0);
+});
+
+test("an unusable token count renders as unknown, never as NaN (#607)", () => {
+  // The usage counters can only hold finite numbers now, but a NaN arriving
+  // through a future path must not become a literal "NaN tokens" row.
+  assert.equal(compactTokens(Number.NaN), "usage unknown");
+  assert.equal(compactTokens(Number.POSITIVE_INFINITY), "usage unknown");
+  assert.equal(compactTokens(-1), "usage unknown");
+  // The normal branches are unchanged.
+  assert.equal(compactTokens(0), "0 tokens");
+  assert.equal(compactTokens(1_500), "1.5K tokens");
+  assert.equal(compactTokens(2_000_000), "2.0M tokens");
 });

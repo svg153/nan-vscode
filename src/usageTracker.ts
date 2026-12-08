@@ -3,6 +3,7 @@ import { accountHeadline, type AccountUsageService } from "./accountUsage";
 import { diagnostic } from "./diagnostics";
 import { describeCost, resolvePrice, type TokenCounts } from "./costEstimate";
 import type { OpenAIUsage } from "./openai/types";
+import { safeCount } from "./openai/usageCounts";
 import { quotaSummaryItems, type QuotaSummaryItem } from "./quotaCatalog";
 import { addUsage, formatHistory, normalizeHistory, type DailyUsage } from "./usageHistory";
 import { buildTooltipMarkdown, lowCreditsActive, statusBarText } from "./usagePresentation";
@@ -56,9 +57,13 @@ export class UsageTracker implements vscode.Disposable {
       completionTokens: 0,
     };
     model.requests += 1;
-    model.tokens += (usage?.prompt_tokens ?? 0) + (usage?.completion_tokens ?? 0);
-    model.promptTokens += usage?.prompt_tokens ?? 0;
-    model.completionTokens += usage?.completion_tokens ?? 0;
+    // Defence in depth: the stream sanitises usage, but a direct caller (tests,
+    // future paths) must not be able to push a counter to NaN (#607).
+    const prompt = safeCount(usage?.prompt_tokens);
+    const completion = safeCount(usage?.completion_tokens);
+    model.tokens += prompt + completion;
+    model.promptTokens += prompt;
+    model.completionTokens += completion;
     this.modelUsage.set(modelId, model);
     this.history = addUsage(this.history, modelId, usage);
     this.render();

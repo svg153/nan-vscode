@@ -113,6 +113,12 @@ export function creditProgress(
 }
 
 export function compactTokens(value: number): string {
+  // A non-finite or negative count means "unknown", not a number to format;
+  // without this guard it fell through every branch and printed "NaN tokens"
+  // (#607).
+  if (!Number.isFinite(value) || value < 0) {
+    return "usage unknown";
+  }
   if (value >= 1_000_000_000) return `${(value / 1_000_000_000).toFixed(1)}B tokens`;
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M tokens`;
   if (value >= 1_000) return `${(value / 1_000).toFixed(1)}K tokens`;

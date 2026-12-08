@@ -1,4 +1,5 @@
 import type { OpenAIChatChunk, OpenAIUsage } from "./types";
+import { sanitizeUsage } from "./usageCounts";
 
 export interface CompletedToolCall {
   readonly id: string;
@@ -157,7 +158,11 @@ export class OpenAIStreamDecoder {
     }
 
     if (parsed.usage) {
-      events.push({ type: "usage", usage: parsed.usage });
+      // Cast above, so validate before this reaches a counter (#607).
+      const usage = sanitizeUsage(parsed.usage);
+      if (usage) {
+        events.push({ type: "usage", usage });
+      }
     }
 
     return events;
