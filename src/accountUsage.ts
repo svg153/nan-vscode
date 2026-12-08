@@ -93,12 +93,6 @@ export class AccountUsageService {
     }
 
     this.lastAttemptAtMs = now;
-    try {
-      this.limiter.consume();
-    } catch (error) {
-      throw this.recordError(error);
-    }
-
     const today = options.today ?? utcDate();
     const window = clampUsageWindow(monthStart(today), today, today);
     const fetchImpl = options.fetchImpl ?? fetch;
@@ -135,6 +129,12 @@ export class AccountUsageService {
           signal: requestController.signal,
           fetchImpl,
           endpointAuthorizer: this.endpointAuthorizer,
+          // One budget slot per HTTP call, not per refresh: a 3-page refresh
+          // must not look like a single request to the client-side limiter
+          // while it actually spends three (#609).
+          beforePage: () => {
+            this.limiter.consume();
+          },
         }),
         timeoutPromise,
       ]);

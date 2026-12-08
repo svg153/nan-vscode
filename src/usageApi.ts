@@ -148,6 +148,11 @@ export interface UsagePageOptions {
 export interface UsageReportOptions extends UsagePageOptions {
   /** Safety cap on followed pages (each page is one rate-limited request). */
   readonly maxPages?: number;
+  /**
+   * Called before every page request, so a caller's per-request budget is spent
+   * once per HTTP call rather than once per refresh (#609).
+   */
+  readonly beforePage?: () => void;
 }
 
 /** Clamp a requested window client-side: never past today, never wider than 90 inclusive days. */
@@ -235,7 +240,13 @@ export async function fetchUsagePage(options: UsagePageOptions): Promise<UsageRe
 export async function fetchUsageReport(options: UsageReportOptions): Promise<UsageReport> {
   const maxPages = Math.max(1, options.maxPages ?? 3);
   let cursor = options.cursor;
+  // Cursors already followed. A server that echoes the cursor it just served
+  // would otherwise be asked for that page again, doubling the rows it holds
+  // (#609). Rows themselves are concatenated as before: (date, model) is not a
+  // guaranteed unique key, so dropping a repeated row could under-report usage.
+  const seenCursors = new Set<string>();
 
+  options.beforePage?.();
   const first = await fetchUsagePage({ ...options, cursor });
   let merged = first;
   if (!first.hasMore || !first.nextCursor) {
@@ -244,6 +255,13 @@ export async function fetchUsageReport(options: UsageReportOptions): Promise<Usa
   cursor = first.nextCursor;
 
   for (let page = 1; page < maxPages; page += 1) {
+    if (seenCursors.has(cursor)) {
+      // The server repeated a cursor it already served, so asking again cannot
+      // make progress. Stop instead of fetching the same page until the cap.
+      return { ...merged, hasMore: false, nextCursor: undefined };
+    }
+    seenCursors.add(cursor);
+    options.beforePage?.();
       // oxlint-disable-next-line eslint/no-await-in-loop
       const current = await fetchUsagePage({ ...options, cursor });
     merged = {
