@@ -21,6 +21,20 @@ import {
 } from "./inlineCompletionToggle";
 import { buildCompletionModelPickItems, completionModelFromPick } from "./completionModelPicker";
 import { buildAvailableModelPickItems, type AvailableModelOption } from "./availableModelPicker";
+import {
+  buildExportedConversationPickItems,
+  filterExportedConversations,
+  type ExportedConversationFile,
+  type ExportedConversationPickItem,
+} from "./exportedConversationSearch";
+import {
+  EXPORTED_CONVERSATION_READ_CAP_MAX_KB,
+  EXPORTED_CONVERSATION_READ_CAP_MIN_KB,
+  indexExportedConversations,
+  isExportSearchCancelled,
+  readFileBounded,
+  resolveExportSearchCapBytes,
+} from "./exportedConversationIndex";
 import { buildProfilePickItems, profileFromPick } from "./profilePicker";
 import { ModelStatusBar } from "./modelStatusBar";
 import { NanChatModelProvider, ModelDiscoveryError } from "./provider";
@@ -434,6 +448,7 @@ export function activate(context: vscode.ExtensionContext): {
     vscode.commands.registerCommand(PUBLIC_COMMANDS.switchProfile, () =>
       switchActiveProfile(provider, () => refreshAccountUsage({ force: true })),
     ),
+    vscode.commands.registerCommand(PUBLIC_COMMANDS.searchExportedConversations, () => searchExportedConversations()),
     vscode.commands.registerCommand(PUBLIC_COMMANDS.showUsage, () => {
       const picker = vscode.window.createQuickPick<vscode.QuickPickItem>();
       picker.title = "NaN Builders usage";
@@ -2121,4 +2136,133 @@ export function deactivate(): Thenable<void> {
   // Diagnostics are buffered (#525): return the flush so VS Code waits for the
   // last events to reach disk instead of shutting the host down under them.
   return flushDiagnostics();
+}
+/** Posix form of a path for case-insensitive comparisons and display. */
+function toPosixPath(filePath: string): string {
+  return filePath.replace(/\\/g, "/");
+}
+
+/**
+ * True when `filePath` (posix) lives under `root`. Absolute roots must be a
+ * path prefix; relative roots match that path segment anywhere.
+ */
+function isUnderDirectory(filePath: string, root: string): boolean {
+  const normalizedPath = filePath.toLowerCase();
+  const normalizedRoot = root.toLowerCase().replace(/\/+$/, "");
+  if (!normalizedRoot) {
+    return true;
+  }
+  if (normalizedRoot.startsWith("/") || /^[a-z]:\//i.test(normalizedRoot)) {
+    return normalizedPath === normalizedRoot || normalizedPath.startsWith(`${normalizedRoot}/`);
+  }
+  return normalizedPath.includes(`/${normalizedRoot}/`);
+}
+
+/**
+ * Lists Markdown files for the exported-conversation search (issues #417,
+ * #433): `workspace.findFiles` with the all-Markdown glob, narrowed to
+ * `nanBuilders.exportDirectory` when configured. File names are never
+ * assumed; only the `.md` extension is. Each file is read through
+ * {@link indexExportedConversations} with a per-file byte cap and a
+ * cancellation predicate, so a cancelled search aborts cleanly and large
+ * exports are never fully pulled into memory.
+ */
+async function findExportedConversationFiles(
+  isCancelled: () => boolean,
+  capBytes: number,
+): Promise<{ file: ExportedConversationFile; uri: vscode.Uri }[]> {
+  const exportDirectory = toPosixPath(
+    vscode.workspace.getConfiguration("nanBuilders").get<string>("exportDirectory", "").trim(),
+  );
+  const uris = await vscode.workspace.findFiles("**/*.md");
+  const uriByPath = new Map<string, vscode.Uri>();
+  const paths: string[] = [];
+  for (const uri of uris) {
+    const posixPath = toPosixPath(uri.fsPath);
+    if (exportDirectory && !isUnderDirectory(posixPath, exportDirectory)) {
+      continue;
+    }
+    uriByPath.set(posixPath, uri);
+    paths.push(posixPath);
+  }
+  const files = await indexExportedConversations(
+    {
+      listMarkdownFiles: async () => paths,
+      readBounded: readFileBounded,
+      isCancelled,
+    },
+    { capBytes },
+  );
+  return files.map((file) => ({ file, uri: uriByPath.get(file.path)! }));
+}
+
+/**
+ * "NaN Builders: Search Exported Conversations": Quick Pick over the Markdown
+ * files under the configured export directory, filterable live by text and
+ * file name; selecting a row opens it with vscode.open. Indexing runs behind
+ * a cancellable progress notification (issue #433): cancelling aborts the
+ * search cleanly and per-file reads stay under `nanBuilders.exportSearchFileCapKb`.
+ */
+async function searchExportedConversations(): Promise<void> {
+  const capKb = vscode.workspace.getConfiguration("nanBuilders").get<number>("exportSearchFileCapKb", 64);
+  const { capBytes, clamped, configuredKb } = resolveExportSearchCapBytes(capKb);
+  if (clamped) {
+    // Issue #451: the setting documents a 1-10240 clamp; log when an
+    // out-of-range value is silently replaced by the default.
+    void vscode.window.showWarningMessage(
+      `NaN Builders: nanBuilders.exportSearchFileCapKb is ${configuredKb}, outside the supported ` +
+        `${EXPORTED_CONVERSATION_READ_CAP_MIN_KB}-${EXPORTED_CONVERSATION_READ_CAP_MAX_KB} range; ` +
+        "using the 64 KB default.",
+    );
+  }
+  let entries: { file: ExportedConversationFile; uri: vscode.Uri }[];
+  try {
+    entries = await vscode.window.withProgress(
+      {
+        location: vscode.ProgressLocation.Notification,
+        title: "NaN Builders: searching exported conversations",
+        cancellable: true,
+      },
+      async (_progress, token) => findExportedConversationFiles(() => token.isCancellationRequested, capBytes),
+    );
+  } catch (error) {
+    if (isExportSearchCancelled(error)) {
+      return;
+    }
+    throw error;
+  }
+  if (entries.length === 0) {
+    const target =
+      vscode.workspace.getConfiguration("nanBuilders").get<string>("exportDirectory", "").trim() || "the workspace";
+    void vscode.window.showWarningMessage(
+      `NaN Builders: no exported Markdown conversations found under ${target}. ` +
+        "Export a conversation first, or adjust the nanBuilders.exportDirectory setting.",
+    );
+    return;
+  }
+  const picker = vscode.window.createQuickPick<ExportedConversationPickItem>();
+  picker.title = "Search exported conversations";
+  const update = (query: string): void => {
+    const matches = filterExportedConversations(
+      entries.map((entry) => entry.file),
+      query,
+    );
+    picker.items = buildExportedConversationPickItems(matches);
+    picker.placeholder = matches.length === 0 ? "No exported conversations match." : "Filter by text or file name.";
+  };
+  picker.onDidChangeValue(update);
+  update("");
+  picker.onDidAccept(() => {
+    const selected = picker.selectedItems[0];
+    if (!selected) {
+      return;
+    }
+    picker.hide();
+    const entry = entries.find((candidate) => candidate.file.path === selected.path);
+    if (entry) {
+      void vscode.commands.executeCommand("vscode.open", entry.uri);
+    }
+  });
+  picker.onDidHide(() => picker.dispose());
+  picker.show();
 }

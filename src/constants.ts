@@ -52,6 +52,7 @@ export const PUBLIC_COMMANDS = {
   exportConversationHtml: "nanBuilders.exportConversationHtml",
   exportConversationJsonl: "nanBuilders.exportConversationJsonl",
   toggleInlineCompletions: "nanBuilders.toggleInlineCompletions",
+  searchExportedConversations: "nanBuilders.searchExportedConversations",
 } as const;
 
 /**
@@ -78,6 +79,7 @@ export const COMMAND_TITLES: Record<keyof typeof PUBLIC_COMMANDS, string> = {
   exportConversationHtml: "Export Conversation as HTML",
   exportConversationJsonl: "Export Conversation as JSON Lines",
   toggleInlineCompletions: "Toggle Inline Completions",
+  searchExportedConversations: "Search Exported Conversations",
 } as const;
 
 export const DEFAULT_API_BASE_URL = "https://api.nan.builders/v1";
