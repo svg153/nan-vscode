@@ -164,3 +164,28 @@ test("the history estimator and the host counting path agree on the same payload
     countContentTokens(payload) + countContentTokens(second.content),
   );
 });
+
+test("non-ASCII text is not counted as a quarter token per character (#611)", () => {
+  // 8 CJK characters used to be 2 tokens (length/4); real tokenizers spend
+  // about 8, which made a CJK-heavy prompt overrun the context window.
+  const cjk = "你好世界测试文本";
+  assert.equal(cjk.length >= 8, true);
+  assert.equal(estimateTokens(cjk), 8);
+
+  // ASCII is unchanged, so existing budgets and tests keep their numbers.
+  assert.equal(estimateTokens("abcdefgh"), 2);
+
+  // Mixed content adds the two estimates.
+  assert.equal(estimateTokens("abcd你好"), 1 + 2);
+});
+
+test("an emoji costs two tokens and is never split into surrogate halves (#611)", () => {
+  // A surrogate pair is two UTF-16 code units but one code point; counting it
+  // as half a token (the old length/4 rule) under-estimated it 4x.
+  assert.equal(estimateTokens("😀"), 2);
+  assert.equal(estimateTokens("😀😀"), 4);
+  // Cyrillic behaves like CJK: one token per character.
+  assert.equal(estimateTokens("привет"), 6);
+  // The floor still applies to an empty string.
+  assert.equal(estimateTokens(""), 1);
+});
