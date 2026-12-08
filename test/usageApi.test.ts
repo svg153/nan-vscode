@@ -618,3 +618,63 @@ test("UsageRateLimiter allows 30 requests per minute then blocks with Retry-Afte
 test("daily api_requests counts have a documented cutoff date", () => {
   assert.equal(API_REQUESTS_CUTOFF_DATE, "2026-09-02");
 });
+
+test("stops when the server repeats a cursor instead of refetching the same page (#609)", async () => {
+  let calls = 0;
+  // Every page advertises the same cursor: without a guard this would fetch
+  // maxPages times and duplicate the same rows.
+  const fetchImpl: typeof fetch = async () => {
+    calls += 1;
+    return json(reportPayload({ has_more: true, next_cursor: "cur_same" }));
+  };
+  const report = await fetchUsageReport({ baseUrl: BASE_URL, apiKey: "k", fetchImpl, maxPages: 5 });
+  assert.equal(calls, 2, "one real page, then one refusal to repeat it");
+  assert.equal(report.hasMore, false);
+  assert.equal(report.nextCursor, undefined);
+});
+
+test("spends one budget slot per page, not one per refresh (#609)", async () => {
+  let page = 0;
+  const fetchImpl: typeof fetch = async () => {
+    page += 1;
+    if (page === 1) {
+      return json(reportPayload({ has_more: true, next_cursor: "cur_2" }));
+    }
+    if (page === 2) {
+      return json(reportPayload({ has_more: true, next_cursor: "cur_3" }));
+    }
+    return json(reportPayload({ has_more: false, next_cursor: null }));
+  };
+  let slots = 0;
+  const report = await fetchUsageReport({
+    baseUrl: BASE_URL,
+    apiKey: "k",
+    fetchImpl,
+    beforePage: () => {
+      slots += 1;
+    },
+  });
+  assert.equal(page, 3);
+  assert.equal(slots, page, "one slot per HTTP request");
+  assert.equal(report.hasMore, false);
+});
+
+test("a page refused by the caller's budget stops before the request is sent (#609)", async () => {
+  let page = 0;
+  const fetchImpl: typeof fetch = async () => {
+    page += 1;
+    return json(reportPayload({ has_more: true, next_cursor: `cur_${page}` }));
+  };
+  await assert.rejects(
+    fetchUsageReport({
+      baseUrl: BASE_URL,
+      apiKey: "k",
+      fetchImpl,
+      beforePage: () => {
+        throw new Error("rate limited");
+      },
+    }),
+    /rate limited/,
+  );
+  assert.equal(page, 0, "a refused slot must not spend a request");
+});
