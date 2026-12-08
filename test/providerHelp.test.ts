@@ -222,7 +222,9 @@ test("buildHelpOverview escapes gateway model ids so they cannot render markup (
   assert.equal(overview.includes("[click](https://evil.example)"), false);
   assert.equal(overview.includes("$(zap)"), false);
   assert.ok(overview.includes("\\[click\\]\\(https://evil.example\\)"), "brackets are escaped");
-  assert.ok(overview.includes("$\\(zap\\)"), "the codicon opener is broken");
+  // The sanitiser now also breaks the codicon opener before escaping runs, so
+  // no `$(` sequence survives to be parsed as a theme icon (#619).
+  assert.equal(overview.includes("$("), false);
 });
 
 test("/help reports the overview without any gateway call, even without an API key", async () => {

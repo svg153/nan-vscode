@@ -2,7 +2,7 @@ import * as vscode from "vscode";
 import { PUBLIC_COMMANDS } from "./constants";
 import { getKnownModel } from "./modelCatalog";
 import type { OpenAIUsage } from "./openai/types";
-import { compact, formatPercent } from "./usagePresentation";
+import { compact, escapeMarkdown, formatPercent } from "./usagePresentation";
 
 export interface ModelStatusInput {
   /** Id of the model that served the most recent request, when known. */
@@ -103,12 +103,15 @@ export class ModelStatusBar implements vscode.Disposable {
       contextWindow,
     });
     // Markdown like the credits tooltip, and it names what a click does (#552).
+    // The model id comes from the gateway catalog, so it is escaped: this
+    // MarkdownString renders theme icons and links (#619).
+    const modelLabel = escapeMarkdown(this.model);
     const tooltip = new vscode.MarkdownString();
     tooltip.supportThemeIcons = true;
     tooltip.appendMarkdown(
       this.usedTokens !== undefined && contextWindow !== undefined
-        ? `**Model** \`${this.model}\`\n\n${this.usedTokens.toLocaleString()} tokens reported by its last request of a ${contextWindow.toLocaleString()}-token context window.`
-        : `**Model** \`${this.model}\``,
+        ? `**Model** \`${modelLabel}\`\n\n${this.usedTokens.toLocaleString()} tokens reported by its last request of a ${contextWindow.toLocaleString()}-token context window.`
+        : `**Model** \`${modelLabel}\``,
     );
     tooltip.appendMarkdown(`\n\n_${MODEL_STATUS_BAR_TOOLTIP_HINT}_`);
     this.item.tooltip = tooltip;
