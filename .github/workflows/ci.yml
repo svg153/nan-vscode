@@ -59,7 +59,7 @@ jobs:
         run: node scripts/verify-deps.mjs
       - run: npm ci
       - run: npm run verify:workflows
-      - name: Audit dependencies (advisories are non-blocking)
+      - name: Audit dependencies (critical advisories block CI)
         run: npm run audit:dependencies
       # `npm run check` would run the unit suite twice in CI (standalone, then
       # again under c8 via test:coverage) and recompile for the Insiders step.
