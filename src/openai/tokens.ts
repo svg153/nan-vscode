@@ -27,7 +27,28 @@ export interface CountableMessage {
 }
 
 export function estimateTokens(text: string): number {
-  return Math.max(1, Math.ceil(text.length / CHARS_PER_TOKEN));
+  // Four ASCII characters per token, but one token per non-ASCII character:
+  // CJK, Cyrillic, Greek and emoji tokenize at roughly 1-2 tokens per code
+  // point, so counting them as a quarter of a token under-estimated a
+  // CJK-heavy prompt by 3-4x. The estimate feeds both `provideTokenCount` and
+  // the history trimmer, so an under-estimate let a prompt exceed the model's
+  // context window instead of being trimmed locally (#611).
+  let ascii = 0;
+  let wide = 0;
+  let astral = 0;
+  for (const character of text) {
+    const codePoint = character.codePointAt(0) ?? 0;
+    if (codePoint < 0x80) {
+      ascii += 1;
+    } else if (codePoint > 0xffff) {
+      // Emoji and other astral planes usually cost two tokens.
+      astral += 1;
+    } else {
+      wide += 1;
+    }
+  }
+  const tokens = Math.ceil(ascii / CHARS_PER_TOKEN) + wide + astral * 2;
+  return Math.max(1, tokens);
 }
 
 /**
