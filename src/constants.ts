@@ -53,6 +53,7 @@ export const PUBLIC_COMMANDS = {
   exportConversationJsonl: "nanBuilders.exportConversationJsonl",
   toggleInlineCompletions: "nanBuilders.toggleInlineCompletions",
   searchExportedConversations: "nanBuilders.searchExportedConversations",
+  showStatus: "nanBuilders.showStatus",
   insertPromptTemplate: "nanBuilders.insertPromptTemplate",
 } as const;
 
@@ -81,6 +82,7 @@ export const COMMAND_TITLES: Record<keyof typeof PUBLIC_COMMANDS, string> = {
   exportConversationJsonl: "Export Conversation as JSON Lines",
   toggleInlineCompletions: "Toggle Inline Completions",
   searchExportedConversations: "Search Exported Conversations",
+  showStatus: "Show Provider Status",
   insertPromptTemplate: "Insert Prompt Template",
 } as const;
 

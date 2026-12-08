@@ -55,6 +55,7 @@
     "onCommand:nanBuilders.exportConversationJsonl",
     "onCommand:nanBuilders.toggleInlineCompletions",
     "onCommand:nanBuilders.searchExportedConversations",
+    "onCommand:nanBuilders.showStatus",
     "onCommand:nanBuilders.insertPromptTemplate"
   ],
   "main": "./out/src/extension.js",
@@ -214,9 +215,29 @@
         "title": "Search Exported Conversations"
       },
       {
+        "command": "nanBuilders.showStatus",
+        "category": "NaN Builders",
+        "title": "Show Provider Status"
+      },
+      {
         "command": "nanBuilders.insertPromptTemplate",
         "category": "NaN Builders",
         "title": "Insert Prompt Template"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "nanBuilders.toggleInlineCompletions",
+        "key": "ctrl+alt+i",
+        "when": "editorTextFocus"
+      },
+      {
+        "command": "nanBuilders.showStatus",
+        "key": "ctrl+alt+s"
+      },
+      {
+        "command": "nanBuilders.showDiagnostics",
+        "key": "ctrl+alt+d"
       }
     ],
     "configuration": {
