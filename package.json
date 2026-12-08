@@ -53,7 +53,8 @@
         "onCommand:nanBuilders.exportConversation",
         "onCommand:nanBuilders.exportConversationHtml",
         "onCommand:nanBuilders.exportConversationJsonl",
-        "onCommand:nanBuilders.toggleInlineCompletions"
+        "onCommand:nanBuilders.toggleInlineCompletions",
+        "onCommand:nanBuilders.searchExportedConversations"
   ],
   "main": "./out/src/extension.js",
   "contributes": {
@@ -205,6 +206,11 @@
         "command": "nanBuilders.toggleInlineCompletions",
         "category": "NaN Builders",
         "title": "Toggle Inline Completions"
+      },
+      {
+        "command": "nanBuilders.searchExportedConversations",
+        "category": "NaN Builders",
+        "title": "Search Exported Conversations"
       }
     ],
     "configuration": {
@@ -387,6 +393,18 @@
                   "default": false,
                   "scope": "machine",
                   "markdownDescription": "Opt-in failover for chat requests. When a profile's key is rate limited (`rate_limit_exceeded`), the request is retried **once** with the next configured profile that has its own key, and the throttled key cools down for the gateway's `Retry-After` (60 s when absent, capped at 300 s). Off by default: routing stays fixed. Use it only with accounts you own and pay for — NaN issues one personal, non-transferable key per member, and several keys do not pool into a larger allowance. Billing failures (`insufficient_quota`) and authentication failures never fail over."
+                                  },
+                                  "nanBuilders.exportDirectory": {
+                                    "type": "string",
+                                    "default": "",
+                                    "description": "Directory where exported conversation Markdown files are stored, searched by NaN Builders: Search Exported Conversations. Absolute paths (for example C:/exports or /home/user/exports) are matched as a path prefix; a relative path matches that segment anywhere in the workspace file paths. Empty searches every Markdown file in the workspace."
+                                  },
+                                  "nanBuilders.exportSearchFileCapKb": {
+                                    "type": "number",
+                                    "default": 64,
+                                    "minimum": 1,
+                                    "maximum": 10240,
+                                    "description": "Maximum kilobytes read from each exported conversation Markdown file when searching. Only the first part of each file is indexed, so large exports never block the search or bloat memory; the remaining content stays fully searchable through the file name and path. Lower it for very large export folders, raise it when matches live deep inside long files. Values outside 1-10240 fall back to the 64 KB default."
                 }
       }
     }
