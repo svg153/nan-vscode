@@ -127,6 +127,13 @@ export function redactSensitive(text: string): string {
   redacted = redacted.replace(/\b[a-zA-Z0-9]{40,}\b/g, "[REDACTED_TOKEN]");
   // Bearer tokens
   redacted = redacted.replace(/Bearer\s+[a-zA-Z0-9._-]+/gi, "Bearer [REDACTED]");
+  // Azure SAS tokens (#413): consume the whole `SharedAccessSignature=...`
+  // query value BEFORE the URL-parameter rules below can redact the embedded
+  // `sig=` piece and leave a dangling `]` for this rule to trip over.
+  redacted = redacted.replace(
+    /\bSharedAccessSignature\s*[:=]\s*['"]?[^\s"',}\]]+/gi,
+    "SharedAccessSignature=[REDACTED]",
+  );
   // Credentials embedded in URLs (#489). The ADR excludes URLs from the
   // marker-less key: value policy, but a pasted connection string is a common
   // export shape, so URLs get their own, narrower rules:
@@ -158,7 +165,11 @@ export function redactSensitive(text: string): string {
   //    value starts with a literal redaction marker (marker-trail guard
   //    below), so prose like "Latency token: 500ms" or "The secret: ..."
   //    is not mangled.
-  const strictSecretKeys = "password|passwd|pwd|client_secret|api_?key|access_key|secret_key|private_key|access_token|auth_token";
+  // #413: SharedAccessSignature is listed first so a full
+  // `SharedAccessSignature=...&sig=...` value is consumed by that key before
+  // the bare `sig` rule can match (the leading \b keeps `sig` from matching
+  // inside `Signature` or `design`).
+  const strictSecretKeys = "SharedAccessSignature|AccountKey|password|passwd|pwd|client_secret|api_?key|access_key|secret_key|private_key|access_token|auth_token|sig";
   const markerSkip = "(?!['\"]?\\[REDACTED)";
   // Marker-trail guard (#449): markerSkip keeps bare `[REDACTED]` values
   // stable, but it also let a secret that follows a literal marker survive

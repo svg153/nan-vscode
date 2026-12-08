@@ -433,6 +433,41 @@ test("redactSensitive shape-gates generic URL params so documentation URLs stay 
   assert.equal(redactSensitive("https://example.com?auth=on"), "https://example.com?auth=on");
 });
 
+test("redactSensitive removes Azure SAS tokens and bare AccountKey values (#413)", () => {
+  // Full SharedAccessSignature query value (consumed whole, including sig=).
+  const sas =
+    "SharedAccessSignature=sr=b&sig=FAKEsig%2Fexample123%3D%3D&se=2026-12-01&sv=2021-08-06";
+  assert.equal(redactSensitive(sas), "SharedAccessSignature=[REDACTED]");
+  // Bare sig= inside a SAS URL.
+  const sasUrl =
+    "https://exampleaccount.blob.core.windows.net/container?sv=2021-08-06&ss=b&sig=FAKEsig%2Fabc%3D";
+  assert.equal(
+    redactSensitive(sasUrl),
+    "https://exampleaccount.blob.core.windows.net/container?sv=2021-08-06&ss=b&sig=[REDACTED]",
+  );
+  // Bare AccountKey outside a connection string.
+  assert.equal(
+    redactSensitive("AccountKey=fakeaccountkeyvalue123"),
+    "AccountKey=[REDACTED]",
+  );
+  assert.equal(
+    redactSensitive('"AccountKey": "fakeaccountkeyvalue123"'),
+    '"AccountKey=[REDACTED]"',
+  );
+});
+
+test("redactSensitive does not false-positive on SAS-adjacent prose (#413)", () => {
+  const cleanUrl = "https://example.com/docs/getting-started?theme=dark&page=2";
+  assert.equal(redactSensitive(cleanUrl), cleanUrl);
+  // Words containing "sig"/"sign" must not trigger the bare sig rule.
+  const prose = "The design=clean principle, signal=strong, and Signature: none all hold.";
+  assert.equal(redactSensitive(prose), prose);
+  assert.equal(
+    redactSensitive("account_name is not a secret key name"),
+    "account_name is not a secret key name",
+  );
+});
+
 test("redactSensitive leaves benign URLs and prose untouched", () => {
   for (const line of [
     "https://api.nan.builders/v1/models",
