@@ -55,7 +55,8 @@
     "onCommand:nanBuilders.exportConversationJsonl",
     "onCommand:nanBuilders.toggleInlineCompletions",
     "onCommand:nanBuilders.searchExportedConversations",
-    "onCommand:nanBuilders.showStatus"
+    "onCommand:nanBuilders.showStatus",
+    "onCommand:nanBuilders.insertPromptTemplate"
   ],
   "main": "./out/src/extension.js",
   "contributes": {
@@ -217,6 +218,11 @@
         "command": "nanBuilders.showStatus",
         "category": "NaN Builders",
         "title": "Show Provider Status"
+      },
+      {
+        "command": "nanBuilders.insertPromptTemplate",
+        "category": "NaN Builders",
+        "title": "Insert Prompt Template"
       }
     ],
     "keybindings": [
@@ -426,6 +432,29 @@
                                     "minimum": 1,
                                     "maximum": 10240,
                                     "description": "Maximum kilobytes read from each exported conversation Markdown file when searching. Only the first part of each file is indexed, so large exports never block the search or bloat memory; the remaining content stays fully searchable through the file name and path. Lower it for very large export folders, raise it when matches live deep inside long files. Values outside 1-10240 fall back to the 64 KB default."
+                                  },
+                                  "nanBuilders.promptTemplates": {
+                                    "type": "array",
+                                    "default": [],
+                                    "items": {
+                                      "type": "object",
+                                      "required": ["id", "template"],
+                                      "properties": {
+                                        "id": {
+                                          "type": "string",
+                                          "description": "Unique identifier for the template."
+                                        },
+                                        "label": {
+                                          "type": "string",
+                                          "description": "Display label in the quick pick; defaults to the id."
+                                        },
+                                        "template": {
+                                          "type": "string",
+                                          "description": "Prompt text. `${variable}` placeholders are prompted for at insert time."
+                                        }
+                                      }
+                                    },
+                                    "markdownDescription": "Prompt templates offered by `NaN Builders: Insert Prompt Template`. Each entry needs an `id` and a `template`; an optional `label` names it in the quick pick. `${variable}` placeholders in the template are prompted for when the template is inserted into the chat input."
                 }
       }
     }
