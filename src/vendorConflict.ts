@@ -108,8 +108,16 @@ export function detectVendorConflict(
 
 /** Stable identity of "this set of conflicting providers": isolated model ids. */
 export function vendorConflictSignature(conflict: VendorConflict): string {
-  return [...conflict.foreignModelIds].sort().join("\n");
+  // Bounded: a gateway that returns thousands of models used to grow the
+  // persisted signature and the diagnostics line without limit (#615).
+  return [...conflict.foreignModelIds].sort().slice(0, MAX_SIGNATURE_MODELS).join("\n");
 }
+
+/**
+ * Model ids kept in a conflict signature: enough to tell one foreign set from
+ * another. The full list stays in the diagnostics detail.
+ */
+export const MAX_SIGNATURE_MODELS = 20;
 
 /** Non-modal warning text. Names the vendor and the risk, never a key or id. */
 export function formatVendorConflictMessage(conflict: VendorConflict): string {
@@ -145,9 +153,37 @@ export function vendorConflictDiagnosticDetails(
     observedModelCount: conflict.observedModelCount,
     ownModelCount: conflict.ownModelCount,
     foreignModelCount: conflict.foreignModelCount,
-    foreignModelIds: conflict.foreignModelIds.join(","),
+    foreignModelIds: conflict.foreignModelIds.slice(0, MAX_SIGNATURE_MODELS).join(","),
     duplicateModelIds: conflict.duplicateModelIds.join(","),
   };
+}
+
+/**
+ * Last list written per memento. Two announcements in the same tick used to
+ * re-read the stored value before either write landed, so the second write
+ * dropped the first signature and the warning could repeat after a reload
+ * (#615).
+ */
+let lastWritten: { state: VendorConflictAnnouncement["state"]; signatures: string[] } | undefined;
+
+/** Records a signature, merging any write this process already issued. */
+function recordAcknowledgedSignature(
+  state: VendorConflictAnnouncement["state"],
+  signature: string,
+): void {
+  const stored = readAcknowledgedSignatures(state);
+  const merged = [...(lastWritten?.state === state ? lastWritten.signatures : stored)];
+  for (const existing of stored) {
+    if (!merged.includes(existing)) {
+      merged.push(existing);
+    }
+  }
+  if (!merged.includes(signature)) {
+    merged.push(signature);
+  }
+  const next = merged.slice(-MAX_REMEMBERED_VENDOR_CONFLICTS);
+  lastWritten = { state, signatures: next };
+  void state.update(VENDOR_CONFLICT_NOTIFIED_KEY, next);
 }
 
 /**
@@ -163,10 +199,7 @@ export function announceVendorConflictOnce(input: VendorConflictAnnouncement): b
     return false;
   }
 
-  void input.state.update(VENDOR_CONFLICT_NOTIFIED_KEY, [
-    ...acknowledged.slice(-(MAX_REMEMBERED_VENDOR_CONFLICTS - 1)),
-    signature,
-  ]);
+  recordAcknowledgedSignature(input.state, signature);
 
   const message = formatVendorConflictMessage(input.conflict);
   void input.showWarningMessage(message, SHOW_DIAGNOSTICS_ACTION, MANAGE_PROVIDER_ACTION).then(

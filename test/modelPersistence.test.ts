@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   MAX_PERSISTED_MODEL_AGE_MS,
+  MAX_PERSISTED_MODELS,
   PERSISTED_MODELS_VERSION,
   parsePersistedModelList,
   serializeModelList,
@@ -108,4 +109,13 @@ test("malformed envelopes are ignored", () => {
   ]) {
     assert.equal(parsePersistedModelList(JSON.stringify(payload), NOW), undefined, JSON.stringify(payload));
   }
+});
+
+test("a huge catalog is capped before it is persisted (#615)", () => {
+  const models = Array.from({ length: MAX_PERSISTED_MODELS + 250 }, (_, index) => ({
+    id: `model-${index}`,
+  }));
+  const serialized = serializeModelList(models as never, 1_750_000_000_000);
+  const parsed = JSON.parse(serialized) as { models: unknown[] };
+  assert.equal(parsed.models.length, MAX_PERSISTED_MODELS);
 });
