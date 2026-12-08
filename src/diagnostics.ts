@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, mkdirSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { appendFile, rename, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -17,10 +17,18 @@ export const MAX_DIAGNOSTIC_LOG_BYTES = 1_048_576;
 export const DIAGNOSTIC_FLUSH_DELAY_MS = 250;
 /** Lines buffered before a flush is forced, so memory stays bounded. */
 export const MAX_BUFFERED_DIAGNOSTIC_LINES = 500;
+/** Output-channel lines kept before the channel is cleared and re-marked. */
+export const MAX_OUTPUT_CHANNEL_LINES = 5_000;
 
 let logFile: string | undefined;
 let enabled = false;
-let outputChannel: { appendLine(value: string): void } | undefined;
+let outputChannel: { appendLine(value: string): void; clear?(): void } | undefined;
+/**
+ * Lines appended to the output channel since it was last cleared. The channel
+ * is not size-bounded by VS Code and was never rotated, so enabling diagnostics
+ * kept one JSON line per event for the life of the window (#615).
+ */
+let channelLines = 0;
 let buffer: string[] = [];
 let flushTimer: ReturnType<typeof setTimeout> | undefined;
 let flushing: Promise<void> = Promise.resolve();
@@ -28,13 +36,14 @@ let flushing: Promise<void> = Promise.resolve();
 export function configureDiagnosticFile(
   directory: string,
   diagnosticsEnabled: boolean,
-  channel?: { appendLine(value: string): void },
+  channel?: { appendLine(value: string): void; clear?(): void },
 ): void {
   // Switching files with pending lines would drop them silently.
   drainSynchronously();
   enabled = diagnosticsEnabled;
   logFile = undefined;
   outputChannel = diagnosticsEnabled ? channel : undefined;
+  channelLines = 0;
   if (!enabled) {
     return;
   }
@@ -63,7 +72,22 @@ export function diagnostic(event: string, details: Record<string, string | numbe
     heapUsedMb: Math.round(memory.heapUsed / 1_048_576),
     ...details,
   });
-  outputChannel?.appendLine(line);
+  if (outputChannel) {
+    outputChannel.appendLine(line);
+    channelLines += 1;
+    // Keep the newest MAX_OUTPUT_CHANNEL_LINES and say so, instead of growing
+    // for the whole session (#615).
+    if (channelLines >= MAX_OUTPUT_CHANNEL_LINES && outputChannel.clear) {
+      outputChannel.clear();
+      channelLines = 1;
+      outputChannel.appendLine(
+        JSON.stringify({
+          event: "diagnostic.channel.truncated",
+          keptLines: MAX_OUTPUT_CHANNEL_LINES,
+        }),
+      );
+    }
+  }
   if (logFile) {
     buffer.push(`${line}\n`);
     if (buffer.length >= MAX_BUFFERED_DIAGNOSTIC_LINES) {
@@ -129,12 +153,35 @@ function drainSynchronously(): void {
   }
   const write = (): void => {
     try {
+      rotateSynchronouslyIfFull(file);
       appendFileSync(file, payload, "utf8");
     } catch {
       logFile = undefined;
     }
   };
   flushing = flushing.then(write, write);
+}
+
+/**
+ * Synchronous twin of rotateIfFull for the drain path, which cannot await. A
+ * drain used to append past the size bound because only flushNow rotated (#615).
+ */
+function rotateSynchronouslyIfFull(file: string): void {
+  let size: number;
+  try {
+    size = statSync(file).size;
+  } catch {
+    return;
+  }
+  if (size < MAX_DIAGNOSTIC_LOG_BYTES) {
+    return;
+  }
+  try {
+    renameSync(file, `${file}.1`);
+  } catch {
+    // Rotation failed (locked or missing): drop the old content rather than grow.
+    writeFileSync(file, "");
+  }
 }
 
 /** Keep the log bounded: rotate the full file to `<log>.1`, truncating if rotation fails. */

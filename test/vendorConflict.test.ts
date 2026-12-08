@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   MANAGE_PROVIDER_ACTION,
   MAX_REMEMBERED_VENDOR_CONFLICTS,
+  MAX_SIGNATURE_MODELS,
   SHOW_DIAGNOSTICS_ACTION,
   VENDOR_CONFLICT_NOTIFIED_KEY,
   announceVendorConflictOnce,
@@ -190,4 +191,38 @@ test("the diagnostic payload and line carry ids and counts, never credentials", 
     formatVendorConflictDiagnosticLine(conflict),
     /`provider\.vendorConflict`: vendor `nan-builders`; 1 model\(s\) observed from another provider; this extension is active/,
   );
+});
+
+test("two conflicts announced in the same tick are both remembered (#615)", () => {
+  // Both calls read the memento before either write landed, so the second write
+  // used to clobber the first signature and the warning could repeat after a
+  // reload.
+  const { state, values } = createState();
+  announceVendorConflictOnce({
+    conflict: conflictOf(["nan-a", "foreign-one"]),
+    state,
+    showWarningMessage: async () => undefined,
+    onAction: () => undefined,
+  });
+  announceVendorConflictOnce({
+    conflict: conflictOf(["nan-a", "foreign-two"]),
+    state,
+    showWarningMessage: async () => undefined,
+    onAction: () => undefined,
+  });
+  const remembered = values.get(VENDOR_CONFLICT_NOTIFIED_KEY) as string[];
+  assert.equal(remembered.length, 2);
+  assert.ok(remembered.some((entry) => entry.includes("foreign-one")));
+  assert.ok(remembered.some((entry) => entry.includes("foreign-two")));
+});
+
+test("the conflict signature and diagnostic payload stay bounded (#615)", () => {
+  // A hostile or unusually large catalog must not grow persisted state or a
+  // diagnostics line without limit.
+  const many = Array.from({ length: 500 }, (_, index) => `foreign-${index}`);
+  const conflict = conflictOf(["nan-a", ...many]);
+  const signature = vendorConflictSignature(conflict);
+  assert.equal(signature.split("\n").length, MAX_SIGNATURE_MODELS);
+  const details = vendorConflictDiagnosticDetails(conflict);
+  assert.equal(String(details.foreignModelIds).split(",").length, MAX_SIGNATURE_MODELS);
 });

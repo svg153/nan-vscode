@@ -20,6 +20,13 @@ export interface PersistedModelList {
 }
 
 /**
+ * Models kept in the persisted fallback list. A gateway (or a proxy) that
+ * returns a very large catalog used to grow `globalState` and the picker read
+ * path without limit (#615).
+ */
+export const MAX_PERSISTED_MODELS = 500;
+
+/**
  * Serializes discovered models for `globalState` storage. Entries are rebuilt
  * through `parseDiscoveredModel`, so only ids and the documented metadata
  * fields are kept; credentials, headers and endpoints never leave discovery.
@@ -30,6 +37,9 @@ export function serializeModelList(
 ): string {
   const cleaned: DiscoveredModel[] = [];
   for (const model of models) {
+    if (cleaned.length >= MAX_PERSISTED_MODELS) {
+      break;
+    }
     const parsed = parseDiscoveredModel(model);
     if (parsed) {
       cleaned.push(parsed);

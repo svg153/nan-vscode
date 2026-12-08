@@ -91,7 +91,9 @@ export function recordAuditEvent(label: string): void {
   if (!safeLabel) return;
   const existing = buffer.find((e) => e.label === safeLabel);
   if (existing) {
-    existing.count += 1;
+    // Clamp on increment too: the restore path clamps, so a count that grew
+    // past the cap was silently rewritten downward on the next load (#615).
+    existing.count = Math.min(existing.count + 1, MAX_AUDIT_EVENTS);
     existing.at = new Date().toISOString();
   } else {
     buffer.push({ label: safeLabel, at: new Date().toISOString(), count: 1 });
