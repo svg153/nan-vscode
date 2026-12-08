@@ -8,6 +8,7 @@ import { createCanvas, joinSession } from "@github/copilot-sdk/extension";
 import { configPath, loadConfig, saveApiKey, saveBaseUrl } from "./lib/config.mjs";
 import { DEFAULT_BASE_URL, NanError, createChatCompletion, fetchModels, fetchUsage, isChatModel, redactSecret } from "./lib/nan.mjs";
 import { compactTokens, composeUsage, formatCredits, getKnownModel, quotaCapLabel } from "./lib/quota.mjs";
+import { crossOriginRejected, nonLoopbackHost } from "./lib/serverGuard.mjs";
 import { renderHtml } from "./ui.mjs";
 
 const MODELS_TTL_MS = 300_000;
@@ -142,7 +143,12 @@ async function broadcastAll(state) {
 
 async function handle(req, res, entry) {
   const host = String(req.headers.host || "");
-  if (!/^(\[::1\]|127\.0\.0\.1|localhost)(:\d+)?$/.test(host)) {
+  if (nonLoopbackHost(host)) {
+    res.writeHead(403, { "Content-Type": "text/plain" });
+    res.end("forbidden");
+    return;
+  }
+  if (crossOriginRejected(req, `http://${host}`)) {
     res.writeHead(403, { "Content-Type": "text/plain" });
     res.end("forbidden");
     return;
