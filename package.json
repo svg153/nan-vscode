@@ -49,12 +49,13 @@
     "onCommand:nanBuilders.showAuditEvents",
     "onCommand:nanBuilders.exportDiagnosticsBundle",
     "onCommand:nanBuilders.setCompletionModel",
-        "onCommand:nanBuilders.switchProfile",
-        "onCommand:nanBuilders.exportConversation",
-        "onCommand:nanBuilders.exportConversationHtml",
-        "onCommand:nanBuilders.exportConversationJsonl",
-        "onCommand:nanBuilders.toggleInlineCompletions",
-        "onCommand:nanBuilders.searchExportedConversations"
+    "onCommand:nanBuilders.switchProfile",
+    "onCommand:nanBuilders.exportConversation",
+    "onCommand:nanBuilders.exportConversationHtml",
+    "onCommand:nanBuilders.exportConversationJsonl",
+    "onCommand:nanBuilders.toggleInlineCompletions",
+    "onCommand:nanBuilders.searchExportedConversations",
+    "onCommand:nanBuilders.showStatus"
   ],
   "main": "./out/src/extension.js",
   "contributes": {
@@ -176,7 +177,7 @@
         "command": "nanBuilders.copyDiagnostics",
         "category": "NaN Builders",
         "title": "Copy Diagnostics Report"
-            },
+      },
       {
         "command": "nanBuilders.showAuditEvents",
         "category": "NaN Builders",
@@ -187,10 +188,10 @@
         "category": "NaN Builders",
         "title": "Export Sanitized Diagnostics Bundle"
       },
-            {
-              "command": "nanBuilders.exportConversation",
-              "category": "NaN Builders",
-              "title": "Export Conversation as Markdown"
+      {
+        "command": "nanBuilders.exportConversation",
+        "category": "NaN Builders",
+        "title": "Export Conversation as Markdown"
       },
       {
         "command": "nanBuilders.exportConversationHtml",
@@ -211,6 +212,26 @@
         "command": "nanBuilders.searchExportedConversations",
         "category": "NaN Builders",
         "title": "Search Exported Conversations"
+      },
+      {
+        "command": "nanBuilders.showStatus",
+        "category": "NaN Builders",
+        "title": "Show Provider Status"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "nanBuilders.toggleInlineCompletions",
+        "key": "ctrl+alt+i",
+        "when": "editorTextFocus"
+      },
+      {
+        "command": "nanBuilders.showStatus",
+        "key": "ctrl+alt+s"
+      },
+      {
+        "command": "nanBuilders.showDiagnostics",
+        "key": "ctrl+alt+d"
       }
     ],
     "configuration": {
