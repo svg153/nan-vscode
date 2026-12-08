@@ -294,7 +294,10 @@ export function renderHtml() {
     }
   }
   loadState();
-  setInterval(function () { if (offline && document.visibilityState !== "hidden") loadState(); }, 5000);
+  var offlinePoll = setInterval(function () { if (offline && document.visibilityState !== "hidden") loadState(); }, 5000);
+  // The canvas is an iframe, so it dies with the panel -- but the timer kept
+  // firing until then. Clearing it on unload stops the poll deterministically.
+  window.addEventListener("beforeunload", function () { clearInterval(offlinePoll); });
   var source = new EventSource("/events");
   source.addEventListener("state", function (event) { apply(JSON.parse(event.data)); offline = false; });
   source.addEventListener("error", function () { /* EventSource reconnects; poll loop above recovers state if the backend flaked */ });
