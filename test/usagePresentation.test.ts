@@ -19,6 +19,8 @@ import {
   escapeMarkdown,
   formatCredits,
   formatPercent,
+  HISTORY_PREVIEW_ROWS,
+  historyHeading,
   LowCreditWatcher,
   lowCreditsActive,
   remainingCredits,
@@ -555,4 +557,42 @@ test("tooltip escapes a profile id so it cannot inject markdown", () => {
   });
   assert.equal(md.includes("[billing]("), false);
   assert.match(md, /Active profile\*\*: work\\\[billing\\\]/);
+});
+
+test("compact promotes to the next unit instead of printing 1000.0K (#613)", () => {
+  // 999_999 rounds up inside the K branch; before the fix the status bar read
+  // "$(graph) NaN 1000.0K" and the model bar "1000.0K/1.0M ctx".
+  assert.equal(compact(999_999), "1.0M");
+  assert.equal(compact(999_950), "1.0M");
+  // Above 10K the K branch drops decimals, so 999_449 is "999K" and anything
+  // that rounds to 1000K is promoted.
+  assert.equal(compact(999_449), "999K");
+  // Existing boundaries keep their values.
+  assert.equal(compact(9_999), "10.0K");
+  assert.equal(compact(10_000), "10K");
+  assert.equal(compact(999), "999");
+  // An unusable value is not rendered as a number.
+  assert.equal(compact(Number.NaN), "?");
+  assert.equal(compact(-1), "?");
+});
+
+test("formatPercent never shows 100.0 before the limit is reached (#613)", () => {
+  assert.equal(formatPercent(99.96), "99.9");
+  assert.equal(formatPercent(99.94), "99.9");
+  assert.equal(formatPercent(100), "100");
+  assert.equal(formatPercent(140), "100", "over-limit clamps instead of printing 140");
+  assert.equal(formatPercent(-3), "0");
+  assert.equal(formatPercent(42.5), "42.5");
+  assert.equal(formatPercent(Number.NaN), "?");
+});
+
+test("the history heading admits when it shows only a preview (#613)", () => {
+  assert.equal(historyHeading(0), "Local history (last 30 days):");
+  assert.equal(historyHeading(HISTORY_PREVIEW_ROWS), "Local history (last 30 days):");
+  // 20 rows of a 30-day window can cover far less than 30 days, so saying
+  // "newest 20 of 47" is the honest label.
+  assert.equal(
+    historyHeading(HISTORY_PREVIEW_ROWS + 27),
+    "Local history (last 30 days, newest 20 of 47 entries):",
+  );
 });

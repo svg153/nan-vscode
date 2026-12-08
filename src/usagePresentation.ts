@@ -23,18 +23,52 @@ export interface TooltipInput {
   readonly history: readonly DailyUsage[];
 }
 
+/** Rows shown in the local-history preview. */
+export const HISTORY_PREVIEW_ROWS = 20;
+
+/**
+ * Heading for the local-history block. The stored window is 30 days, but the
+ * preview is capped at HISTORY_PREVIEW_ROWS entries and rows are per date AND
+ * model, so 20 rows can cover far less than 30 days. Saying so is the point:
+ * the old heading claimed the whole window while silently dropping rows (#613).
+ */
+export function historyHeading(availableRows: number): string {
+  if (availableRows <= HISTORY_PREVIEW_ROWS) {
+    return "Local history (last 30 days):";
+  }
+  return `Local history (last 30 days, newest ${HISTORY_PREVIEW_ROWS} of ${availableRows} entries):`;
+}
+
 export function compact(value: number): string {
+  if (!Number.isFinite(value) || value < 0) {
+    return "?";
+  }
   if (value >= 1_000_000) {
     return `${(value / 1_000_000).toFixed(value >= 10_000_000 ? 0 : 1)}M`;
   }
   if (value >= 1_000) {
-    return `${(value / 1_000).toFixed(value >= 10_000 ? 0 : 1)}K`;
+    const text = (value / 1_000).toFixed(value >= 10_000 ? 0 : 1);
+    // The K branch rounds up at the boundary: 999_999 becomes "1000.0K", which
+    // is larger than the "1.0M" it is next to. Promote instead (#613).
+    if (text === "1000.0" || text === "1000") {
+      return `${(value / 1_000_000).toFixed(1)}M`;
+    }
+    return `${text}K`;
   }
   return String(value);
 }
 
 export function formatPercent(value: number): string {
-  return Number.isInteger(value) ? value.toFixed(0) : value.toFixed(1);
+  if (!Number.isFinite(value)) {
+    return "?";
+  }
+  const clamped = Math.max(0, Math.min(100, value));
+  if (clamped === 100) {
+    return "100";
+  }
+  const text = Number.isInteger(clamped) ? clamped.toFixed(0) : clamped.toFixed(1);
+  // 99.96 rounds to "100.0", which would show "full" before it is reached (#613).
+  return text === "100.0" ? "99.9" : text;
 }
 
 /** Credits are billed with one decimal, so keep that precision without trailing zeros. */
@@ -330,8 +364,8 @@ export function buildTooltipMarkdown(input: TooltipInput): string {
   for (const item of input.quotaItems) {
     lines.push(`- ${escapeMarkdown(item.label)}: ${escapeMarkdown(item.description)}\n`);
   }
-  lines.push("\nLocal history (last 30 days):\n\n");
-  for (const row of input.history.slice(0, 20)) {
+  lines.push(`\n${historyHeading(input.history.length)}\n\n`);
+  for (const row of input.history.slice(0, HISTORY_PREVIEW_ROWS)) {
     lines.push(
       `- ${row.date} · ${escapeMarkdown(row.modelId)} · ${row.requests} request(s) · ` +
         `prompt ${row.promptTokens.toLocaleString()} + completion ${row.completionTokens.toLocaleString()}\n`,

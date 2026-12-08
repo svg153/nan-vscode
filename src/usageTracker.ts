@@ -6,7 +6,7 @@ import type { OpenAIUsage } from "./openai/types";
 import { safeCount } from "./openai/usageCounts";
 import { quotaSummaryItems, type QuotaSummaryItem } from "./quotaCatalog";
 import { addUsage, formatHistory, normalizeHistory, type DailyUsage } from "./usageHistory";
-import { buildTooltipMarkdown, lowCreditsActive, statusBarText } from "./usagePresentation";
+import { buildTooltipMarkdown, HISTORY_PREVIEW_ROWS, historyHeading, lowCreditsActive, statusBarText } from "./usagePresentation";
 import { normalizeProfileIds } from "./profiles";
 import { PUBLIC_COMMANDS } from "./constants";
 import { activeProfileName, statusBarProfileLabel } from "./profilePicker";
@@ -148,8 +148,8 @@ export class UsageTracker implements vscode.Disposable {
       ...this.quotaItems().map((item) => `${item.label}: ${item.description}`),
       "",
       "Local usage is only what this VS Code extension observed this session; it is not account-wide usage or your credit balance.",
-      "Local history (last 30 days):",
-      formatHistory(this.history.slice(0, 20)),
+      historyHeading(this.history.length),
+      formatHistory(this.history.slice(0, HISTORY_PREVIEW_ROWS)),
       "",
       "This is local session usage only, not your account-wide NaN credits.",
     ].join("\n");
