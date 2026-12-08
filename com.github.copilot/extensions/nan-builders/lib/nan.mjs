@@ -63,12 +63,24 @@ export function classifyBaseUrl(url) {
   return "invalid";
 }
 
+/**
+ * Key-shaped secrets, mirroring the patterns the VS Code extension redacts
+ * (src/conversationExport.ts). An upstream error body can echo a credential
+ * this plugin never configured, so matching only the configured key is not
+ * enough: the message reaches the canvas banner and the agent's tool output
+ * (#623).
+ */
+const SECRET_PATTERN =
+  /\b(sk-[A-Za-z0-9_-]{12,}|(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{16,}|glpat-[A-Za-z0-9_-]{16,}|xox[abposr]-[A-Za-z0-9-]{8,}|AIza[A-Za-z0-9_-]{16,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})/g;
+
 export function redactSecret(text, secret) {
-  const value = String(text ?? "");
-  if (!secret) {
-    return value;
+  let value = String(text ?? "");
+  if (secret) {
+    value = value.split(secret).join("[redacted]");
   }
-  return value.split(secret).join("[redacted]");
+  return value
+    .replace(SECRET_PATTERN, "[REDACTED]")
+    .replace(/\bBearer\s+[A-Za-z0-9._-]{8,}/gi, "Bearer [REDACTED]");
 }
 
 /** Inclusive UTC current-month window, clamped to <= 90 days. */
@@ -110,7 +122,9 @@ function httpErrorKind(status, body) {
     try {
       const parsed = JSON.parse(body);
       const m = parsed?.error?.message || parsed?.message;
-      return typeof m === "string" && m.length > 0 ? `: ${m.slice(0, 300)}` : "";
+      // The gateway's own text is untrusted: it can echo the Authorization
+      // header or any credential it saw (#623).
+      return typeof m === "string" && m.length > 0 ? `: ${redactSecret(m, undefined).slice(0, 300)}` : "";
     } catch {
       return "";
     }
