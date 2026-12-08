@@ -65,9 +65,10 @@ export interface DiagnosticsBundleInput {
   readonly diagnosticLog?: string;
   /**
    * Secret values known to the caller that must never appear in the bundle.
-   * Values are never collected from SecretStorage here; the caller only passes
-   * what it already holds (for example test fixtures), so this is a defensive
-   * second layer on top of the pattern-based redaction.
+   * The export command passes the active key, so a key echoed into a log line
+   * is scrubbed even if no redaction pattern matches its shape; this is a
+   * defensive layer on top of pattern-based redaction, not a replacement.
+   * Keys for inactive profiles are never read.
    */
   readonly secretValues?: readonly string[];
   /**
@@ -87,8 +88,9 @@ export function collectDiagnosticsBundle(input: DiagnosticsBundleInput): string 
   const lines: string[] = [
     "# NaN Builders diagnostics bundle",
     "",
-    "<!-- Sanitized for support requests: no API key, token, or Authorization header; secret",
-    "values and user paths are redacted; settings come from a non-secret allowlist. -->",
+    "<!-- Sanitized for support requests: no API key, token, or Authorization header; the",
+    "active key and user paths are scrubbed by value; settings come from a non-secret",
+    "allowlist. -->",
     "",
     `- Generated: ${input.generatedAt ?? new Date().toISOString()}`,
     `- VS Code: ${input.vscodeVersion}`,

@@ -1910,12 +1910,17 @@ async function exportDiagnosticsBundle(
   let bundle: string;
   try {
     const input = await diagnosticsInput(context, provider);
+    // Supply the active key so the bundle's value scrubber has something real
+    // to remove: the option existed but no caller passed it, so the header's
+    // claim about secret values was unbacked (#617).
+    const credential = await provider.configuredCredential().catch(() => ({ apiKey: undefined }));
     bundle = collectDiagnosticsBundle({
       extensionVersion: input.extensionVersion,
       vscodeVersion: input.vscodeVersion,
       baseUrl: input.baseUrl,
       configuration: input.configuration,
       diagnosticLog: readDiagnosticLogForBundle(context.logUri.fsPath),
+      ...(credential.apiKey ? { secretValues: [credential.apiKey] } : {}),
       redactedPaths: [context.logUri.fsPath, homedir()],
     });
   } catch (error) {

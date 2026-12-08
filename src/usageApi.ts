@@ -291,7 +291,18 @@ export function parseUsageReport(payload: unknown): UsageReport {
   if (!Array.isArray(root.data)) {
     throw malformed('usage response "data" is not an array');
   }
-  const rows = root.data.map((value, index) => parseRow(value, index));
+  // One malformed row must not blank the whole panel: skip it and keep the
+  // rest, the same way corrupted persisted history is handled (#617). A
+  // response whose `data` is not an array is still rejected above, because that
+  // is a shape error rather than one bad entry.
+  const rows: UsageRow[] = [];
+  for (const [index, value] of root.data.entries()) {
+    try {
+      rows.push(parseRow(value, index));
+    } catch {
+      // Dropped row: the totals are full-window and unaffected.
+    }
+  }
   const totals = parseTotals(root.totals, "totals");
   const allTime = parseAllTime(root.all_time);
   const hasMore = root.has_more;
