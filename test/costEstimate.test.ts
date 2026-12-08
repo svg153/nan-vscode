@@ -48,3 +48,11 @@ test("describeCost says what to configure when no price is known (#554)", () => 
   assert.match(known, /~\$3\.00 estimated/);
   assert.equal(known.includes("unknown"), false);
 });
+test("a sub-cent amount that rounds to a cent uses the cent form (#621)", () => {
+  // 0.00995 used to print "$0.0100" while 0.01 printed "$0.01".
+  assert.equal(formatCost(0.00995), "$0.01");
+  assert.equal(formatCost(0.01), "$0.01");
+  // Amounts that stay sub-cent keep four decimals.
+  assert.equal(formatCost(0.0042), "$0.0042");
+  assert.equal(formatCost(0.00001), "<$0.0001");
+});
