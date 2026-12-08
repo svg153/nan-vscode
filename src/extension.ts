@@ -445,6 +445,7 @@ export function activate(context: vscode.ExtensionContext): {
     ),
     vscode.commands.registerCommand(PUBLIC_COMMANDS.setReasoningEffort, () => setModelReasoningEffort(provider)),
     vscode.commands.registerCommand(PUBLIC_COMMANDS.setCompletionModel, () => setCompletionModel(provider)),
+    vscode.commands.registerCommand(PUBLIC_COMMANDS.showStatus, () => showStatus(provider)),
     vscode.commands.registerCommand(PUBLIC_COMMANDS.switchProfile, () =>
       switchActiveProfile(provider, () => refreshAccountUsage({ force: true })),
     ),
@@ -818,6 +819,33 @@ function withKeyValidationProgress<T>(
     },
     (_progress, token) => task(token),
   );
+}
+
+/**
+ * "Show Provider Status": compact snapshot of the current configuration with
+ * quick actions, so the status is one shortcut away from the diagnostics report.
+ */
+async function showStatus(provider: NanChatModelProvider): Promise<void> {
+  const configuration = vscode.workspace.getConfiguration("nanBuilders");
+  const completionModel = currentCompletionModel();
+  const profile = configuration.get<string>("activeProfile", "").trim();
+  const summary =
+    `endpoint ${provider.getBaseUrl()}, profile ${profile || "default"}, ` +
+    `inline completions ${completionModel ? `on (${completionModel})` : "off"}, ` +
+    `status bar ${configuration.get<boolean>("showStatusBar", true) ? "visible" : "hidden"}.`;
+  const choice = await vscode.window.showInformationMessage(
+    `NaN Builders: ${summary}`,
+    "Manage Provider",
+    "Test Connection",
+    "Show Diagnostics",
+  );
+  if (choice === "Manage Provider") {
+    await vscode.commands.executeCommand(PUBLIC_COMMANDS.manage);
+  } else if (choice === "Test Connection") {
+    await vscode.commands.executeCommand(PUBLIC_COMMANDS.testConnection);
+  } else if (choice === "Show Diagnostics") {
+    await vscode.commands.executeCommand(PUBLIC_COMMANDS.showDiagnostics);
+  }
 }
 
 /**
