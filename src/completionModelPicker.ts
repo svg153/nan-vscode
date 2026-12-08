@@ -12,6 +12,16 @@ export interface CompletionModelOption {
 }
 
 /**
+ * Strips the codicon opener from a gateway-supplied name. Quick-pick labels and
+ * descriptions render `$(name)` as a theme icon, so a name containing
+ * `$(checkmark)` could forge — or mask — the current-model marker (#619).
+ * The value is otherwise left as the gateway sent it.
+ */
+export function neutralizeDisplayName(text: string): string {
+  return text.replace(/\$\(/g, "$ (");
+}
+
+/**
  * One row of the completion-model picker. `model` is the exact value written to
  * `nanBuilders.completionModel`; the empty string is the "disable" row.
  */
@@ -42,9 +52,15 @@ export function buildCompletionModelPickItems(
       continue;
     }
     seen.add(model);
-    const label = name?.trim() || model;
+    // The display name comes from the gateway catalog. Quick-pick labels and
+    // descriptions render theme icons, so neutralise the codicon opener: a name
+    // containing "$(checkmark)" must not forge the current-model marker (#619).
+    const label = neutralizeDisplayName(name?.trim() || model);
     const isCurrent = model === current;
-    const description = [label === model ? undefined : model, isCurrent ? "$(checkmark) current" : undefined]
+    const description = [
+      label === model ? undefined : neutralizeDisplayName(model),
+      isCurrent ? "$(checkmark) current" : undefined,
+    ]
       .filter((part): part is string => Boolean(part))
       .join(" · ");
     items.push({

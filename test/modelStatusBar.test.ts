@@ -163,3 +163,18 @@ function tooltipText(tooltip: { value: string } | string | undefined): string {
   }
   return tooltip?.value ?? "";
 }
+
+test("a gateway model id cannot inject Markdown into the tooltip (#619)", () => {
+  // The id round-trips from GET /models through usage.record into this bar, and
+  // the tooltip is a MarkdownString with theme icons enabled.
+  const bar = new ModelStatusBar("$(zap)[x](https://evil.example)`");
+  const item = createdItems.at(-1);
+  assert.ok(item);
+  const tooltip = tooltipText(item.tooltip);
+  assert.equal(tooltip.includes("[x](https://evil.example)"), false);
+  assert.equal(tooltip.includes("$("), false);
+  // The name is still recognisable, just inert.
+  assert.match(tooltip, /\\\[x\\\]/);
+
+  bar.dispose();
+});

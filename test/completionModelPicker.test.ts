@@ -55,3 +55,22 @@ test("completionModelFromPick distinguishes dismissal, disable, and a model", ()
   assert.equal(completionModelFromPick({ model: "", label: DISABLE_COMPLETION_MODEL_LABEL }), "");
   assert.equal(completionModelFromPick({ model: "glm5.3-flash", label: "GLM 5.3 Flash" }), "glm5.3-flash");
 });
+
+test("a gateway display name cannot forge the current-model marker (#619)", () => {
+  // Quick-pick labels and descriptions render $(name) as a theme icon, so a
+  // hostile name must not produce a second "$(checkmark) current".
+  const hostile = [{ id: "glm5.3-flash", name: "$(checkmark) current" }];
+  const items = buildCompletionModelPickItems(hostile, "qwen3.8-max");
+  assert.equal(items[0].label.includes("$("), false);
+  assert.match(items[0].label, /\$ \(checkmark\) current/);
+  // The real marker still appears exactly once, on the model that is current.
+  const markers = items.filter((item) => item.description?.includes("$(checkmark) current"));
+  assert.equal(markers.length, 0, "no row is current in this fixture");
+});
+
+test("a model id containing codicon syntax is neutralised in the description (#619)", () => {
+  const items = buildCompletionModelPickItems([{ id: "$(zap)model", name: "Nice name" }], "");
+  assert.equal(items[0].description?.includes("$("), false);
+  // The id itself is preserved as the value that gets written to settings.
+  assert.equal(items[0].model, "$(zap)model");
+});
