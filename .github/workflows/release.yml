@@ -111,12 +111,13 @@ jobs:
           {
             echo "### Marketplace pre-release skipped"
             echo ""
-            echo "No Marketplace credentials are configured, so \`$PREVIEW_VERSION\` was **not** published."
+            echo "No Marketplace credentials are configured, so `$PREVIEW_VERSION` was **not** published."
             echo ""
-            echo "Fix: set the \`VSCE_PAT\` repository secret, or add trusted-publishing policies and set \`MARKETPLACE_TRUSTED_PUBLISHING=true\`. See \`docs/agentic-pipeline.md\`."
+            echo "Fix: set the `VSCE_PAT` repository secret, or add trusted-publishing policies and set `MARKETPLACE_TRUSTED_PUBLISHING=true`. See `docs/agentic-pipeline.md`."
           } >> "$GITHUB_STEP_SUMMARY"
           echo "::warning::Marketplace credentials are not configured; preview $PREVIEW_VERSION was not published."
       - name: Publish the pre-release to the VS Code Marketplace
+        id: publish
         if: steps.creds.outputs.configured == 'true'
         shell: bash
         env:
@@ -132,6 +133,30 @@ jobs:
             npx vsce verify-pat svg153
             npx vsce publish "${args[@]}"
           fi
+      - name: Verify the preview version is visible in the Marketplace
+        if: steps.creds.outputs.configured == 'true'
+        env:
+          EXTENSION_ID: svg153.nan-builders-vscode
+          EXPECTED_VERSION: ${{ steps.version.outputs.version }}
+        run: node scripts/verify-marketplace-publication.cjs
+      - name: Summarize preview publication
+        if: steps.creds.outputs.configured == 'true'
+        env:
+          PREVIEW_VERSION: ${{ steps.version.outputs.version }}
+          STABLE_TAG: ${{ needs.release.outputs.tag }}
+          TRUSTED_PUBLISHING: ${{ vars.MARKETPLACE_TRUSTED_PUBLISHING }}
+        run: |
+          auth="VSCE_PAT"
+          if [ "$TRUSTED_PUBLISHING" = "true" ]; then auth="GitHub Actions OIDC"; fi
+          {
+            echo "### Marketplace preview verified"
+            echo ""
+            echo "- Extension: `svg153.nan-builders-vscode`"
+            echo "- Preview version: `$PREVIEW_VERSION`"
+            echo "- Source stable tag: `$STABLE_TAG`"
+            echo "- Source commit: `$GITHUB_SHA`"
+            echo "- Authentication: `$auth`"
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Attach to the rolling preview release
         shell: bash
         env:
