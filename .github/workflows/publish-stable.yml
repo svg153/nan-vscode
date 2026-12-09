@@ -17,6 +17,12 @@ on:
         required: false
         type: string
 
+# Stable promotions are serialized independently from automatic releases.
+# Never cancel an in-flight Marketplace publish after approval.
+concurrency:
+  group: marketplace-stable-promotion
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
