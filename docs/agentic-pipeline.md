@@ -76,6 +76,22 @@ downgraded when a stable version ships, and they keep getting previews until
 they switch back. Publishing `1.12.0` as stable while `1.12.1000` exists as a
 pre-release is explicitly allowed by the Marketplace.
 
+### Release workflow concurrency
+
+The automatic release workflow uses the repository-wide `marketplace-release`
+concurrency group with `cancel-in-progress: false`. This serializes
+`semantic-release`, the Marketplace preview publish, and the rolling `preview`
+GitHub Release update as one operation. If several pushes arrive while a run is
+active, GitHub keeps only the newest pending run; that run sees the accumulated
+commits on `main`. An in-flight publish is never cancelled by a newer push.
+
+Stable promotion uses a separate `marketplace-stable-promotion` group, so two
+manual promotions cannot publish concurrently. The two groups are intentionally
+independent: stable promotion remains protected by the `marketplace` environment
+approval and is not coupled to the automatic preview queue. These controls do
+not change either Trusted Publishing policy because workflow filenames and the
+stable environment remain unchanged.
+
 ## Billing and model provider
 
 An agentic run has two independent costs: GitHub Actions minutes and AI

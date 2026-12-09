@@ -4,6 +4,13 @@ on:
   push:
     branches: [main]
 
+# Keep semantic-release, Marketplace preview publishing, and the rolling
+# preview release update in one serialized run. Do not cancel an in-flight
+# publication when a newer push arrives; GitHub keeps the newest pending run.
+concurrency:
+  group: marketplace-release
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
