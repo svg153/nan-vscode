@@ -144,8 +144,8 @@ jobs:
           {
             echo "### Marketplace stable verified"
             echo ""
-            echo "- Extension: `svg153.nan-builders-vscode`"
-            echo "- Stable tag: `$STABLE_TAG`"
-            echo "- Stable version: `$STABLE_VERSION`"
-            echo "- Authentication: `$auth`"
+            echo "- Extension: svg153.nan-builders-vscode"
+            echo "- Stable tag: $STABLE_TAG"
+            echo "- Stable version: $STABLE_VERSION"
+            echo "- Authentication: $auth"
           } >> "$GITHUB_STEP_SUMMARY"
