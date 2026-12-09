@@ -463,6 +463,30 @@ record clean detections while older entries age out. Only escalate to a code cha
 when the tracker shows a genuine `threat_finding`, or when detector failures persist
 after inference and the detection budget are confirmed healthy.
 
+## Marketplace publication verification
+
+After either publishing workflow runs `vsce publish`, it queries the public
+Visual Studio Marketplace Gallery extension-query endpoint:
+
+`POST https://marketplace.visualstudio.com/_apis/public/gallery/extensionquery?api-version=7.2-preview.1`
+
+The request filters by the exact extension identifier (`filterType: 7`) and
+requests the published version list (`flags: 1`). The verifier checks for the
+exact version built for the channel; a successful `vsce publish` exit code by
+itself is not treated as proof that the Gallery exposes that version.
+
+Marketplace propagation can lag behind a successful upload. The workflow
+retries up to 12 times with a 15-second delay (about three minutes), then fails
+with the versions returned by the Gallery. HTTP client errors are not retried,
+except rate limiting (429); transient server/network errors are retried.
+`MARKETPLACE_VERIFY_ATTEMPTS` and `MARKETPLACE_VERIFY_DELAY_MS` can override
+the defaults for controlled diagnostics.
+
+The Gallery endpoint is a public Marketplace query API also used by Microsoft's
+Azure DevOps client library. It is an availability check, not a guarantee that
+every client/CDN edge has finished propagating the version. See the
+[Gallery client implementation](https://github.com/microsoft/azure-devops-node-api/blob/master/src/Gallery/GalleryClient.ts).
+
 ## Editing agentic workflows
 
 1. Edit the `.md` file under `.github/workflows/` (never the `.lock.yml`).
