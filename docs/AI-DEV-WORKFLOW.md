@@ -59,7 +59,6 @@ npm run check     # clean + tsc + unit + extension tests
 npm run package   # vsce package --no-dependencies (VSIX build)
 ```
 
-`npm run check` includes the Insiders integration suite (~2 minutes).
 Docs-only changes still compile via the pre-commit hook (`tsc`). Test layout:
 `test/*.test.ts` compiles to `out/test/*.test.js`; unit tests run with
 `node --test out/test/*.test.js`.
