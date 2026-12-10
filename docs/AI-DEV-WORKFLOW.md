@@ -38,7 +38,9 @@ Every piece of work is one issue with one user-visible outcome:
   `task/issue-<n>` for Software Factory work orders.
 - Commit messages and PR titles must pass Conventional Commits validation
   (Husky + commitlint locally, CI on the PR). Types: `feat`, `fix`, `docs`,
-  `chore`, `ci`, `refactor`, `perf`, `test`, `build`.
+  `chore`, `ci`, `refactor`, `perf`, `test`, `build`. The `subject-case`
+  rule is disabled in `.commitlintrc.json` so Dependabot's capitalized
+  `Bump ...` commit subjects pass validation; keep manual subjects lowercase.
 - Small commits, one logical change each. Squash merge keeps the PR title and
   description as the resulting commit.
 - Never commit API keys, session cookies, tokens, or real user data — not in
