@@ -30,8 +30,6 @@ Create a branch named `codex/<short-topic>` and keep commits small. Commit messa
 
 ## Node.js versions
 
-`package.json` declares `engines.vscode` but no `engines.node`; the Node version is governed by CI:
-
 - First-party workflows — `.github/workflows/ci.yml`, `conventional-commits.yml`, `release.yml`, and `publish-stable.yml` — pin `node-version: 26` via `actions/setup-node`. That is the single tested version and the source of truth for local development (`npm run check`).
 - Generated lock workflows (`copilot-triage.lock.yml`, `feature-scout.lock.yml`) are pinned to Node 24 by their generator; do not edit them by hand.
 
