@@ -55,7 +55,7 @@ Run these before requesting review:
 
 ```bash
 npm ci
-npm run check     # clean + tsc + unit + extension + VS Code Insiders tests
+npm run check     # clean + tsc + unit + extension tests
 npm run package   # vsce package --no-dependencies (VSIX build)
 ```
 
