@@ -33,7 +33,7 @@ Create a branch named `codex/<short-topic>` and keep commits small. Commit messa
 - First-party workflows — `.github/workflows/ci.yml`, `conventional-commits.yml`, `release.yml`, and `publish-stable.yml` — pin `node-version: 26` via `actions/setup-node`. That is the single tested version and the source of truth for local development (`npm run check`).
 - Generated lock workflows (`copilot-triage.lock.yml`, `feature-scout.lock.yml`) are pinned to Node 24 by their generator; do not edit them by hand.
 
-To change the Node version, update `node-version` in the first-party workflow files above. If `engines.node` is ever added to `package.json`, it must stay at or below the lowest version tested in CI.
+To change the Node version, update `node-version` in the first-party workflow files above. Keep the minimum Node version in `package.json`'s `engines.node` at or below the lowest version tested in CI.
 
 ## Pull requests
 
