@@ -16,8 +16,6 @@ Use this skill when turning a request into GitHub work.
 
 ## Issue contract
 
-Use a Conventional Commit title: type(scope): imperative outcome.
-
 The body must contain:
 
 - Context: observed problem or user need.

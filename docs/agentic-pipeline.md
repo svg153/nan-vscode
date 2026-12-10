@@ -10,7 +10,7 @@ graph LR
   A[feature-scout<br/>daily cron] -->|creates GSD issue| B[Issue triaged<br/>by maintainer]
   B -->|label agent:ready| C[copilot-triage<br/>assigns Copilot]
   C --> D[Copilot coding agent<br/>opens PR]
-  D --> E[CI: npm run check + check:full<br/>incl. VS Code Insiders test]
+  D --> E[CI: compile, unit and extension tests<br/>plus VS Code Insiders integration]
   E --> F[Copilot code review]
   F -->|human approves| G[auto-merge squash]
   G --> H[semantic-release<br/>stable GitHub release]
