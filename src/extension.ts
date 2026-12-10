@@ -87,6 +87,7 @@ import {
   type UsageLink,
 } from "./usagePresentation";
 import { UsageTracker } from "./usageTracker";
+import { Profiler, getModelStats, computeTrends } from "./profiler";
 import { FAILOVER_SETTING, FAILOVER_WARNING, failoverWarningPending } from "./failover";
 import {
   type AuditEvent,
@@ -265,7 +266,8 @@ export function activate(context: vscode.ExtensionContext): {
         .get<number>("maxParallelRequests", DEFAULT_MAX_PARALLEL_REQUESTS),
     ),
   );
-  const provider = new NanChatModelProvider(context, usageWithModelBar, endpointGuard, slotQueues);
+  const profiler = new Profiler(context.globalState);
+  const provider = new NanChatModelProvider(context, usageWithModelBar, profiler, endpointGuard, slotQueues);
   // Keep the usage bar honest before setup: without a key there is nothing to
   // report, and a bare `NaN` reads as a bug rather than "configure your key".
   const syncConfigured = async (): Promise<void> => {
@@ -373,6 +375,16 @@ export function activate(context: vscode.ExtensionContext): {
     return reportChannel;
   };
 
+  // "Show Profiling" renders the profiler window as Markdown in this channel.
+  let profilingChannel: vscode.OutputChannel | undefined;
+  const profilingOutputChannel = (): vscode.OutputChannel => {
+    if (!profilingChannel) {
+      profilingChannel = vscode.window.createOutputChannel("NaN Builders Profiling", "markdown");
+      context.subscriptions.push(profilingChannel);
+    }
+    return profilingChannel;
+  };
+
   // Recorded once so the vendor id in use is visible in diagnostics (#118).
   diagnostic("activate.provider.vendor", { vendor: PROVIDER_VENDOR });
   // Persist audit events across window reloads (#435): only sanitized labels
@@ -440,6 +452,20 @@ export function activate(context: vscode.ExtensionContext): {
       showDiagnostics(context, provider, reportOutputChannel()),
     ),
     vscode.commands.registerCommand(PUBLIC_COMMANDS.copyDiagnostics, () => copyDiagnostics(context, provider)),
+    vscode.commands.registerCommand(PUBLIC_COMMANDS.showProfiling, () => showProfiling(profiler, profilingOutputChannel)),
+    vscode.commands.registerCommand(PUBLIC_COMMANDS.resetProfiler, async () => {
+      const confirmation = await vscode.window.showWarningMessage(
+        "Clear all recorded NaN Builders profiling data? Persisted latency trends will be reset too.",
+        { modal: true },
+        "Clear profiling data",
+      );
+      if (confirmation !== "Clear profiling data") {
+        return;
+      }
+      profiler.clear();
+      diagnostic("profiler.cleared");
+      vscode.window.showInformationMessage("NaN Builders profiling data cleared.");
+    }),
     vscode.commands.registerCommand(PUBLIC_COMMANDS.showAuditEvents, () => showAuditEvents()),
     vscode.commands.registerCommand(PUBLIC_COMMANDS.exportDiagnosticsBundle, () =>
       exportDiagnosticsBundle(context, provider),
@@ -2004,6 +2030,66 @@ async function copyDiagnostics(
     return;
   }
   vscode.window.showInformationMessage(DIAGNOSTICS_COPIED_MESSAGE);
+}
+
+/**
+ * "Show Profiling": aggregate latency/token stats for the profiler window as
+ * Markdown in a dedicated output channel. The window only holds timings, token
+ * counts and model ids — never prompt or response content.
+ */
+function showProfiling(profiler: Profiler, getChannel: () => vscode.OutputChannel): void {
+  const entries = profiler.getEntries();
+  if (entries.length === 0) {
+    vscode.window.showInformationMessage("NaN Builders Profiling: no requests recorded yet.");
+    return;
+  }
+  const stats = profiler.getStats();
+  const modelStats = getModelStats(entries);
+  const lines: string[] = [
+    "# NaN Builders Profiling",
+    "",
+    `Requests in window: ${stats.requestCount}`,
+    "",
+    "## Aggregate",
+    `- Avg request latency: ${stats.avgRequestLatencyMs} ms`,
+    `- Avg first token: ${stats.avgFirstTokenMs >= 0 ? `${stats.avgFirstTokenMs} ms` : "N/A"}`,
+    `- Avg total: ${stats.avgTotalMs} ms`,
+    `- Min request latency: ${stats.minRequestLatencyMs} ms`,
+    `- Max request latency: ${stats.maxRequestLatencyMs} ms`,
+    `- Min total: ${stats.minTotalMs} ms`,
+    `- Max total: ${stats.maxTotalMs} ms`,
+    `- Total prompt tokens: ${stats.totalPromptTokens.toLocaleString()}`,
+    `- Total completion tokens: ${stats.totalCompletionTokens.toLocaleString()}`,
+    "",
+    "## Trends (min / avg / p95)",
+  ];
+  const phaseLabels: Record<string, string> = {
+    request: "Request latency",
+    firstToken: "First token",
+    total: "Total",
+  };
+  for (const trend of computeTrends(entries)) {
+    lines.push(
+      `- ${phaseLabels[trend.phase] ?? trend.phase}: min ${trend.min} ms · avg ${trend.avg} ms · p95 ${trend.p95} ms (${trend.count} samples)`,
+    );
+  }
+  lines.push("", "## Per model");
+  for (const [modelId, ms] of modelStats) {
+    lines.push(
+      `- ${modelId}: ${ms.count} request(s), avg ${ms.avgLatency} ms, prompt ${ms.totalPrompt.toLocaleString()} + completion ${ms.totalCompletion.toLocaleString()} tokens`,
+    );
+  }
+  lines.push("", "## Recent entries (most recent first)");
+  for (const e of entries.slice(0, 10)) {
+    const firstToken = e.firstTokenMs >= 0 ? `${e.firstTokenMs} ms` : "no text token";
+    lines.push(
+      `- ${new Date(e.timestamp).toLocaleTimeString()} | ${e.modelId} | request ${e.requestLatencyMs} ms | first token ${firstToken} | total ${e.totalMs} ms | tokens ${e.promptTokens}+${e.completionTokens}`,
+    );
+  }
+  const channel = getChannel();
+  channel.clear();
+  channel.appendLine(lines.join("\n"));
+  channel.show();
 }
 
 /**

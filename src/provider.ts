@@ -38,6 +38,7 @@ import {
 } from "./openai/timeouts";
 import type { OpenAIUsage } from "./openai/types";
 import { reportNativeChatUsage } from "./nativeChatUsage";
+import type { Profiler } from "./profiler";
 import { httpError, parseRetryAfter, sanitizeErrorBody, toProviderError } from "./providerErrors";
 import {
   DEFAULT_MAX_RETRIES,
@@ -227,6 +228,7 @@ export class NanChatModelProvider implements vscode.LanguageModelChatProvider, v
   constructor(
     private readonly context: Pick<vscode.ExtensionContext, "secrets" | "globalState">,
     private readonly usage: Pick<UsageTracker, "record">,
+    private readonly profiler: Profiler,
     private readonly endpointAuthorizer: HttpEndpointAuthorizer,
     /** Per-credential slots shared with inline completions. */
     private readonly slots: Pick<SlotQueueRegistry, "acquire">,
@@ -508,6 +510,7 @@ export class NanChatModelProvider implements vscode.LanguageModelChatProvider, v
         /** Accumulated assistant text for conversation recording (#347). */
         let accumulatedText = "";
     let lastUsage: OpenAIUsage | undefined;
+        let firstTokenMs = -1;
     try {
       const sent = await this.sendChatWithRetries(model, requestBody, apiKey, token, cancellation.signal);
       timeoutController = sent.timeoutController;
@@ -519,7 +522,8 @@ export class NanChatModelProvider implements vscode.LanguageModelChatProvider, v
         diagnostic("chat.slot.queued", { modelId: model.id, waitedMs });
       }
       const response = sent.response;
-      diagnostic("chat.http.response", { modelId: model.id, status: response.status, elapsedMs: Date.now() - startedAt });
+      const requestLatencyMs = Date.now() - startedAt;
+      diagnostic("chat.http.response", { modelId: model.id, status: response.status, elapsedMs: requestLatencyMs });
       if (!response.body) {
         throw new Error("NaN Builders returned an empty streaming response.");
       }
@@ -533,6 +537,9 @@ export class NanChatModelProvider implements vscode.LanguageModelChatProvider, v
             return;
           }
           if (event.type === "text") {
+            if (firstTokenMs === -1) {
+              firstTokenMs = Date.now() - startedAt;
+            }
                   accumulatedText += event.text;
             progress.report(new vscode.LanguageModelTextPart(event.text));
           } else if (event.type === "tool") {
@@ -564,10 +571,19 @@ export class NanChatModelProvider implements vscode.LanguageModelChatProvider, v
         reportStreamEvents(streamDecoder.finish());
       }
       if (!token.isCancellationRequested) {
+        const totalMs = Date.now() - startedAt;
         await this.usage.record(model.id, lastUsage);
+        this.profiler.record(
+          model.id,
+          requestLatencyMs,
+          firstTokenMs,
+          totalMs,
+          lastUsage?.prompt_tokens ?? 0,
+          lastUsage?.completion_tokens ?? 0,
+        );
         diagnostic("chat.complete", {
           modelId: model.id,
-          elapsedMs: Date.now() - startedAt,
+          elapsedMs: totalMs,
           chunkCount,
           hasUsage: Boolean(lastUsage),
           truncated: Boolean(lastUsage?.nan_truncation),

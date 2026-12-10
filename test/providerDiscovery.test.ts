@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import test from "node:test";
 import type * as vscode from "vscode";
 import { SECRET_API_KEY } from "../src/constants";
+import { Profiler } from "../src/profiler";
 import { RequestTimeoutError } from "../src/openai/request";
 import { DEFAULT_MAX_PARALLEL_REQUESTS, SlotQueueRegistry, credentialId } from "../src/openai/slotQueue";
 import { ProviderError } from "../src/providerErrors";
@@ -172,6 +173,7 @@ function createHarness(
         recordedUsage += 1;
       },
     },
+    new Profiler(),
     endpointAuthorizer,
     slots,
   );
@@ -735,6 +737,7 @@ test("native provider configuration overrides the stored key and settings for di
   const provider = new NanChatModelProvider(
     { secrets, globalState: new FakeMemento() },
     { record: async () => undefined },
+    new Profiler(),
     { authorize: async () => undefined },
     new SlotQueueRegistry(DEFAULT_MAX_PARALLEL_REQUESTS),
   );
@@ -1444,6 +1447,7 @@ test("retries on the same key before the opt-in failover hops to another profile
   const provider = new NanChatModelProvider(
     { secrets, globalState: new FakeMemento() },
     { record: async () => undefined },
+    new Profiler(),
     { authorize: async () => undefined },
     new SlotQueueRegistry(1),
   );

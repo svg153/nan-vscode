@@ -46,6 +46,8 @@
     "onCommand:nanBuilders.testConnection",
     "onCommand:nanBuilders.showDiagnostics",
     "onCommand:nanBuilders.copyDiagnostics",
+    "onCommand:nanBuilders.showProfiling",
+    "onCommand:nanBuilders.resetProfiler",
     "onCommand:nanBuilders.showAuditEvents",
     "onCommand:nanBuilders.exportDiagnosticsBundle",
     "onCommand:nanBuilders.setCompletionModel",
@@ -178,6 +180,16 @@
         "command": "nanBuilders.copyDiagnostics",
         "category": "NaN Builders",
         "title": "Copy Diagnostics Report"
+      },
+      {
+        "command": "nanBuilders.showProfiling",
+        "category": "NaN Builders",
+        "title": "Show Profiling"
+      },
+      {
+        "command": "nanBuilders.resetProfiler",
+        "category": "NaN Builders",
+        "title": "Reset Profiling Data"
       },
       {
         "command": "nanBuilders.showAuditEvents",

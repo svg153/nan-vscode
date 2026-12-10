@@ -4,6 +4,7 @@ import test from "node:test";
 import type * as vscode from "vscode";
 import { DEFAULT_MAX_RETRIES } from "../src/retry";
 import { COMMAND_TITLES, PUBLIC_COMMANDS } from "../src/constants";
+import { Profiler } from "../src/profiler";
 import { DEFAULT_MAX_PARALLEL_REQUESTS, SlotQueueRegistry } from "../src/openai/slotQueue";
 
 type ModuleLoader = {
@@ -129,6 +130,7 @@ function createHarness(fetcher: typeof fetch, apiKey: string | undefined = "unit
   const provider = new NanChatModelProvider(
     { secrets, globalState },
     { record: async () => undefined },
+    new Profiler(),
     { authorize: async () => undefined },
     new SlotQueueRegistry(DEFAULT_MAX_PARALLEL_REQUESTS),
   );
