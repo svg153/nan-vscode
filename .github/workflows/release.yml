@@ -113,7 +113,7 @@ jobs:
             echo ""
             echo "No Marketplace credentials are configured, so $PREVIEW_VERSION was **not** published."
             echo ""
-            echo "Fix: set the VSCE_PAT repository secret, or add trusted-publishing policies and set MARKETPLACE_TRUSTED_PUBLISHING=true. See `docs/agentic-pipeline.md`."
+            echo "Fix: set the VSCE_PAT repository secret, or add trusted-publishing policies and set MARKETPLACE_TRUSTED_PUBLISHING=true. See \`docs/agentic-pipeline.md\`."
           } >> "$GITHUB_STEP_SUMMARY"
           echo "::warning::Marketplace credentials are not configured; preview $PREVIEW_VERSION was not published."
       - name: Publish the pre-release to the VS Code Marketplace
@@ -154,7 +154,7 @@ jobs:
             echo "- Extension: svg153.nan-builders-vscode"
             echo "- Preview version: $PREVIEW_VERSION"
             echo "- Source stable tag: $STABLE_TAG"
-            echo "- Source commit: `$GITHUB_SHA`"
+            echo "- Source commit: \`$GITHUB_SHA\`"
             echo "- Authentication: $auth"
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Attach to the rolling preview release

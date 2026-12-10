@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-const { parseVersions, verifyMarketplaceVersion } = require("../scripts/verify-marketplace-publication.cjs");
+import { createRequire } from "node:module";
+
+// Tests compile to out/test/, so resolve the script relative to the repo root
+// (same convention as mergePlan.test.ts) instead of a plain relative require.
+const { parseVersions, verifyMarketplaceVersion } = createRequire(__filename)(
+  "../../scripts/verify-marketplace-publication.cjs",
+) as { parseVersions: (payload: unknown) => string[]; verifyMarketplaceVersion: (options: Record<string, unknown>) => Promise<{ attempts: number; visibleVersions: string[] }> };
 
 const galleryResponse = (versions: string[]) => ({
   ok: true,
