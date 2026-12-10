@@ -289,6 +289,11 @@
           "default": true,
           "description": "Record the latest chat conversation in memory so \"NaN Builders: Export Conversation\" can save it as Markdown (or HTML with \"NaN Builders: Export Conversation as HTML\"). The snapshot keeps only the most recent conversation, holds it in memory until the extension is disposed or a newer chat replaces it, and never writes chat content to disk. Set to false to stop recording entirely; the export command then reports that nothing was recorded."
         },
+        "nanBuilders.experimentalNativeChatUsage": {
+          "type": "boolean",
+          "default": false,
+          "description": "EXPERIMENTAL: send real, provider-reported token counts to native VS Code Chat on 1.146+ using an undocumented usage data part. Disabled by default; may stop working or differ across Local and Copilot Agent Host."
+        },
         "nanBuilders.showStatusBar": {
           "type": "boolean",
           "default": true,
