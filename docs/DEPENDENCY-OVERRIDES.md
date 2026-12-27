@@ -22,10 +22,10 @@ tooling. Overrides are used to:
 
 | Package | Pin | Why |
 |---------|-----|-----|
-| `@vscode/vsce` | `minimatch: 11.0.10` | One minimatch version across the packaging toolchain; `11.0.10` is above every minimatch advisory range. |
-| `glob` | `minimatch: 11.0.10` | Same matcher version for the `glob` consumer instead of its own nested copy. |
-| `test-exclude` | `glob: 14.0.6`, `minimatch: 11.0.10` | `c8`'s coverage consumer gets the patched `glob` and the shared matcher. |
-| `cross-spawn` | `^7.1.1` | Command injection on Windows is fixed in `7.0.6`; this keeps the newest 7.x. |
+| `@vscode/vsce` | `minimatch: 11.0.22` | One minimatch version across the packaging toolchain; `11.0.22` is above every minimatch advisory range. |
+| `glob` | `minimatch: 11.0.22` | Same matcher version for the `glob` consumer instead of its own nested copy. |
+| `test-exclude` | `glob: 15.0.3`, `minimatch: 11.0.22` | `c8`'s coverage consumer gets the patched `glob` and the shared matcher. |
+| `cross-spawn` | `^8.0.0` | Command injection on Windows is fixed in `7.0.6`; this pin selects the 8.x line. |
 | `npm` | `^12.2.1` | `semantic-release` runs the npm CLI; this pin ships the `tar`, `minimatch` and `glob` copies recorded in the audit doc. |
 
 **String vs object**: an object override targets one sub-dependency and leaves the rest alone,
