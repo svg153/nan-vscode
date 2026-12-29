@@ -438,6 +438,14 @@ The provider architecture was checked against existing open-source integrations 
 2. Move capability metadata to server-provided metadata when NaN exposes it.
 3. Publish to the VS Code Marketplace only after naming, branding, publisher ownership, and support expectations are agreed with NaN Builders.
 
+## Brand
+
+The `media/icon.png` isotype (pixel N, cyan→magenta gradient on dark) is the official NaN
+Builders mark, served by `nan.builders` (`apple-touch-icon.png`). It is used here only to
+identify compatibility; the logo belongs to NaN Builders / Helmcode and this extension is
+community-maintained, not an official NaN Builders work. Marketplace publishing (and any
+branding decision) remains gated on the roadmap item above.
+
 ## License
 
 MIT. See [`LICENSE`](LICENSE).
