@@ -10,6 +10,12 @@ Use [NaN Builders](https://nan.builders/) models in VS Code Chat and Agent mode 
 
 ![Setup flow](media/setup.png)
 
+## Demo
+
+[![Demo](media/demo.gif)](media/demo.mp4)
+
+Animated walkthrough: what the repo does and how to get it running. *(Real assets from this repo; no secrets.)*
+
 ## What works
 
 - Native `languageModelChatProviders` integration for VS Code Chat and Agent mode.
