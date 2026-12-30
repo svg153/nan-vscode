@@ -498,16 +498,16 @@
   },
   "overrides": {
     "@vscode/vsce": {
-      "minimatch": "11.0.22"
+      "minimatch": "11.0.28"
     },
     "cross-spawn": "^8.0.0",
     "glob": {
-      "minimatch": "11.0.22"
+      "minimatch": "11.0.28"
     },
     "npm": "^12.2.1",
     "test-exclude": {
       "glob": "15.0.3",
-      "minimatch": "11.0.22"
+      "minimatch": "11.0.28"
     }
   },
   "devDependencies": {
